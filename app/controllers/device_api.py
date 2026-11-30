@@ -13,6 +13,8 @@ it is shown once). No browser session or CSRF token is used here.
 
     POST /api/v1/graders/<GRADER_ID>/results        rice quality result of the camera grader (update 126, models/grade.py)
     GET  /api/v1/graders/<GRADER_ID>/orders         the open buying orders, to pick one on the grader
+    GET  /api/v1/graders/<GRADER_ID>/command        update 144: {"scan": true, "order", "sample"} once after สแกน was pressed
+    POST /api/v1/graders/<GRADER_ID>/scan-state     {"state": "error", "message": "..."} the scan could not be done
     POST /api/v1/charlines/<LINE_ID>/state          husk furnace + charcoal line: its state in, what may run out (update 131, models/charline.py)
 
 See scripts/grader_sim.py (a pretend grader), scripts/aoi_gateway.py (inverter by Modbus; --simulate starts the virtual inverter scripts/vfd_sim.py) and
@@ -147,6 +149,30 @@ def grader_exam(grader_id):
     except ValidationError as error:
         return _error(error)
     return jsonify({"ok": True, "exam": doc["EXAM_ID"], "n": doc["N"], "scores": doc["SCORES"]})
+
+
+@bp.route("/graders/<grader_id>/command", methods=["GET"])
+def grader_command(grader_id):
+    """Update 144: the grader service asks every 1-2 s whether สแกน was pressed in AOI."""
+    from ..models import grade
+    dev = grade.by_key(grader_id, _key())
+    if not dev:
+        return _denied()
+    grade.seen(dev)
+    return jsonify(dict({"ok": True}, **grade.take_scan(dev)))
+
+
+@bp.route("/graders/<grader_id>/scan-state", methods=["POST"])
+def grader_scan_state(grader_id):
+    from ..models import grade
+    dev = grade.by_key(grader_id, _key())
+    if not dev:
+        return _denied()
+    try:
+        grade.report_scan(dev, request.get_json(silent=True))
+    except ValidationError as error:
+        return _error(error)
+    return jsonify({"ok": True})
 
 
 @bp.route("/graders/<grader_id>/orders", methods=["GET"])

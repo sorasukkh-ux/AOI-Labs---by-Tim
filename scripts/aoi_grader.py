@@ -11,6 +11,8 @@ Set up once on the Pi:
 
 Every day:
     python3 scripts/aoi_grader.py                  waits: Enter = scan one sample, q = stop
+    python3 scripts/aoi_grader.py --service        update 144: no keyboard - scans when สแกน is pressed on the order in AOI
+                                                   (installed as the service aoi-grader by  bash start.sh install-grader)
     python3 scripts/aoi_grader.py --image a.png    grade a picture file instead of scanning (to try it without a scanner)
 
 How to scan: leave the lid OPEN or put a matte black sheet over the grains (the background must be dark), spread about
@@ -223,7 +225,7 @@ def photo_b64(marked):
     return None
 
 
-def grade(cfg, image, sample, number, moisture=None, paddy_g=None, milled_g=None, material=None, send=call, say=print):
+def grade(cfg, image, sample, number, moisture=None, paddy_g=None, milled_g=None, material=None, send=call, say=print, order=None):
     """Grades one picture, puts the result in the queue and tries to send it. Returns the values."""
     values, marked = analyse(image, cfg, sample)
     touching = values.pop("_touching")
@@ -239,7 +241,7 @@ def grade(cfg, image, sample, number, moisture=None, paddy_g=None, milled_g=None
     if photo:
         body["photo"] = photo
     keep_scan(cfg, image, body["sample"], {"sample": sample, "paddy_g": paddy_g, "milled_g": milled_g})
-    info = send(cfg, "/orders", None, 6)                     # the order chosen in AOI, when AOI can be reached now
+    info = {"ok": True, "target": order} if order else send(cfg, "/orders", None, 6)   # the order chosen in AOI
     if info.get("ok") and info.get("target"):
         body["order"] = info["target"]
     elif material:
@@ -251,6 +253,37 @@ def grade(cfg, image, sample, number, moisture=None, paddy_g=None, milled_g=None
     enqueue(cfg, body)
     flush(cfg, send, say)
     return body
+
+
+# ---------- update 144: run as a service - scan when สแกน is pressed in AOI (no keyboard on the NUC) ----------
+def serve(cfg, scan_fn=None, say=print, once=False, poll=1.5):
+    """Asks AOI every `poll` s for a scan request; scans, grades and sends it to the chosen order. Errors (no grains,
+    scanner missing ...) are reported back so the staff see them on the order card. `once`: one round (tests)."""
+    import numpy as np
+    import cv2
+    scan_fn = scan_fn or (lambda: scan(cfg))
+    number, last_flush = 0, 0.0
+    say("AOI grader service %s (program %s) -> %s: waiting for สแกน in AOI" % (cfg["grader"], VERSION, cfg["url"]))
+    while True:
+        info = call(cfg, "/command", None, 6)
+        if info.get("scan"):
+            number += 1
+            say("Scan for order %s (%s)" % (info.get("order"), info.get("sample")))
+            try:
+                image = cv2.imdecode(np.frombuffer(scan_fn(), np.uint8), cv2.IMREAD_COLOR)
+                if image is None:
+                    raise ValueError("the scanner sent no picture")
+                grade(cfg, image, info.get("sample") or "paddy", number, order=info.get("order"), say=say,
+                      send=lambda *a, **k: call(*a, **k))
+            except (ValueError, RuntimeError, subprocess.TimeoutExpired, FileNotFoundError, OSError) as error:
+                say("  Not graded: %s" % error)
+                call(cfg, "/scan-state", {"state": "error", "message": str(error)[:200]}, 6)
+        elif time.time() - last_flush > 60 and waiting(cfg):
+            flush(cfg, send=lambda *a, **k: call(*a, **k), say=say)
+            last_flush = time.time()
+        if once:
+            return number
+        time.sleep(poll if not info.get("offline") else 5)
 
 
 # ---------- update 135: the raw scans and the exam ----------
@@ -327,6 +360,7 @@ def main():
     parser.add_argument("--material", help="AOI material code when no order is chosen (e.g. PADDY_HM)")
     parser.add_argument("--flush", action="store_true", help="only send the results that wait in the queue")
     parser.add_argument("--exam", action="store_true", help="grade the exam samples again with this version and send the score")
+    parser.add_argument("--service", action="store_true", help="update 144: no keyboard - scan when สแกน is pressed in AOI")
     args = parser.parse_args()
     if args.init:
         init_config(args.config)
@@ -346,6 +380,11 @@ def main():
         return 1
     if args.exam:
         return 0 if exam(cfg).get("ok") else 1
+    if args.service:
+        golden = call(cfg, "/golden", None, 6)
+        cfg["_golden_samples"] = [g.get("sample") for g in golden.get("golden") or []]
+        serve(cfg)
+        return 0
     extra = dict(moisture=args.moisture, paddy_g=args.paddy_g, milled_g=args.milled_g, material=args.material)
     if args.image:
         image = cv2.imread(args.image)

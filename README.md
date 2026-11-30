@@ -340,6 +340,14 @@ are kept in `AOITS_SYSLOG` (14 days), the checks in `AOITS_HEALTH` (7 days).
 customer's LINE when "Also send to the customer's LINE" is ticked (shown for customers linked to LINE); "Send to LINE
 only" sends without printing. The same public https address is needed as for the queue QR (update 47).
 
+## สแกน from AOI - the grader as a service on the NUC (update 144, DB 1.84)
+
+The NUC has no keyboard at the counter, so the grader program runs in the background and scans when the staff ask in AOI:
+
+1. Once on the NUC (in the AOI folder): `/usr/bin/python3 scripts/aoi_grader.py --init` (address `http://127.0.0.1:5000`, grader id, device key from Rice Quality Grading > New key), then `bash start.sh install-grader` (service `aoi-grader`, starts at boot, restarts after a crash).
+2. Staff: on the buying order press **เลือกออเดอร์นี้เพื่อตรวจ**, put the grains on the scanner, press **📷 สแกน**. The card shows waiting -> scanning -> done (the result is on the order) or the reason it failed (no grains, grains touching, scanner missing). Paddy orders are graded as paddy, rice orders as milled rice.
+3. Check: `systemctl status aoi-grader`, log `journalctl -u aoi-grader -f`.
+
 ## Print the queue card again (update 143, DB 1.83)
 
 Each card on the Milling Order List has **พิมพ์บัตรคิว** (Print queue card) next to รายละเอียด, and the details pop-up has it too: the server prints the queue card again on the branch printer. The print buttons now work on cards refreshed by the list and in pop-ups.

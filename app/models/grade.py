@@ -248,6 +248,9 @@ def save_result(dev, body):
     if order and doc["MOISTURE_PCT"] is not None:          # update 137: a moisture reading deducts the paddy weight
         from . import moisture
         moisture.from_device(BuySellOrder.find(order["ORD_ID"]), doc["MOISTURE_PCT"], dev["GRADER_ID"])
+    if dev.get("SCAN_STATE") == SCAN_BUSY:                # update 144: the scan pressed in AOI is done
+        col(DEV).update_one({"GRADER_ID": dev["GRADER_ID"]}, {"$set": {"SCAN_STATE": SCAN_DONE, "SCAN_GRADE": doc["GRADE_ID"],
+                                                                        "SCAN_MSG": None, "SCAN_END": now_utc()}})
     seen(dev)             # update 129: the chosen order stays chosen - one order can be graded several times
     return doc
 
@@ -307,6 +310,62 @@ def set_target(branch_id, ord_id, ope_user, grader_id=None):
     col(DEV).update_one({"GRADER_ID": dev["GRADER_ID"]},
                         {"$set": {"TARGET_ORD": order["ORD_ID"], "TARGET_USER": ope_user, "TARGET_DATE": now_utc()}})
     return dev, order
+
+
+# ---------- update 144: "สแกน" in AOI - the grader runs as a service on the server and scans when asked ----------
+SCAN_ASKED, SCAN_BUSY, SCAN_DONE, SCAN_ERROR = "R", "S", "D", "E"
+SCAN_WAIT_SECONDS = 120            # a request nobody takes in this time is dropped (grader service not running)
+SCAN_SHOW_MINUTES = 10             # how long the last scan state stays on the order card
+
+
+def request_scan(branch_id, ord_id, ope_user, grader_id=None):
+    """Staff press สแกน on a buying order: the order is chosen on the grader and a scan is asked. Returns (grader, order)."""
+    dev, order = set_target(branch_id, ord_id, ope_user, grader_id)
+    dev = device(branch_id, dev["GRADER_ID"])
+    if dev.get("SCAN_STATE") == SCAN_BUSY and dev.get("SCAN_START") and now_utc() - dev["SCAN_START"] < timedelta(seconds=SCAN_WAIT_SECONDS):
+        raise ValidationError("grScanBusy", grader=dev["GRADER_ID"])
+    if not is_online(dev):
+        raise ValidationError("grScanOffline", grader=dev["GRADER_ID"])
+    sample = "paddy" if var.kind_of(order.get("MAT_CODE") or "") == var.PADDY else "white"
+    col(DEV).update_one({"GRADER_ID": dev["GRADER_ID"]}, {"$set": {
+        "SCAN_STATE": SCAN_ASKED, "SCAN_ORD": order["ORD_ID"], "SCAN_SAMPLE": sample, "SCAN_USER": ope_user,
+        "SCAN_ASKED": now_utc(), "SCAN_START": None, "SCAN_END": None, "SCAN_MSG": None, "SCAN_GRADE": None}})
+    return dev, order
+
+
+def take_scan(dev):
+    """The grader service asks every 1-2 s: {"scan": True, "order", "sample"} once per press, else {"scan": False}."""
+    if dev.get("SCAN_STATE") != SCAN_ASKED:
+        return {"scan": False}
+    if not dev.get("SCAN_ASKED") or now_utc() - dev["SCAN_ASKED"] > timedelta(seconds=SCAN_WAIT_SECONDS):
+        col(DEV).update_one({"GRADER_ID": dev["GRADER_ID"]}, {"$set": {"SCAN_STATE": SCAN_ERROR, "SCAN_MSG": "timeout", "SCAN_END": now_utc()}})
+        return {"scan": False}
+    taken = col(DEV).update_one({"GRADER_ID": dev["GRADER_ID"], "SCAN_STATE": SCAN_ASKED},
+                                {"$set": {"SCAN_STATE": SCAN_BUSY, "SCAN_START": now_utc()}})
+    if not taken.modified_count:
+        return {"scan": False}
+    return {"scan": True, "order": dev.get("SCAN_ORD"), "sample": dev.get("SCAN_SAMPLE") or "paddy"}
+
+
+def report_scan(dev, body):
+    """The grader could not scan / grade (no grains, scanner busy ...): the reason shows on the order card."""
+    if not isinstance(body, dict) or body.get("state") != "error":
+        raise ValidationError("grErrBody")
+    col(DEV).update_one({"GRADER_ID": dev["GRADER_ID"]}, {"$set": {"SCAN_STATE": SCAN_ERROR, "SCAN_END": now_utc(),
+                                                                    "SCAN_MSG": clean_text(body.get("message"), 200) or "error"}})
+
+
+def scan_states(branch_id):
+    """{ORD_ID: {grader, state, msg, grade}} of the scans asked in the last few minutes (for the order cards)."""
+    out = {}
+    since = now_utc() - timedelta(minutes=SCAN_SHOW_MINUTES)
+    for d in devices(branch_id):
+        if d.get("SCAN_ORD") and d.get("SCAN_ASKED") and d["SCAN_ASKED"] >= since:
+            state = d.get("SCAN_STATE")
+            if state == SCAN_ASKED and now_utc() - d["SCAN_ASKED"] > timedelta(seconds=SCAN_WAIT_SECONDS):
+                state, d["SCAN_MSG"] = SCAN_ERROR, "timeout"
+            out[d["SCAN_ORD"]] = {"grader": d["GRADER_ID"], "state": state, "msg": d.get("SCAN_MSG"), "grade": d.get("SCAN_GRADE")}
+    return out
 
 
 def clear_target(branch_id, ord_id, grader_id=None):

@@ -1913,3 +1913,5 @@ tr.bd-today td { background: #fdf2f8; }
 .pr-item { border-top: 1px solid #e5e7eb; padding: 8px 0; } .pr-item summary { cursor: pointer; }
 .pr-form .field-label input, .pr-form .field-label select { display: block; width: 100%; margin-top: 4px; }
 .cap-note.bad { color: #b91c1c; }
+/* update 144: scan state on the buying order card */
+.gr-scan-state.gs-R, .gr-scan-state.gs-S { color: #1d4ed8; } .gr-scan-state.gs-D { color: #166534; } .gr-scan-state.gs-E { color: #b91c1c; }

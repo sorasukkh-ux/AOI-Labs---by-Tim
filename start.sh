@@ -132,6 +132,38 @@ UNIT
   exit 0
 fi
 
+# update 144: the rice grader (scanner) as a service - scans when สแกน is pressed on the buying order in AOI
+if [ "${1:-}" = "install-grader" ]; then
+  if ! command -v systemctl >/dev/null 2>&1; then echo "systemd is not available here: nothing to install"; exit 1; fi
+  if [ ! -f grader.json ]; then echo "Run first:  /usr/bin/python3 scripts/aoi_grader.py --init   (AOI address http://127.0.0.1:5000, grader id, device key)"; exit 1; fi
+  /usr/bin/python3 -c "import cv2, numpy" 2>/dev/null || sudo apt-get install -y python3-opencv python3-numpy sane-utils
+  DIR=$(pwd); WHO=$(id -un)
+  sudo usermod -aG scanner,lp "$WHO" 2>/dev/null || true
+  sudo tee /etc/systemd/system/aoi-grader.service >/dev/null <<UNIT
+[Unit]
+Description=AOI Labs rice grader (scanner)
+After=network-online.target aoi.service
+Wants=network-online.target
+
+[Service]
+User=${WHO}
+WorkingDirectory=${DIR}
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/usr/bin/python3 scripts/aoi_grader.py --service
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+  sudo systemctl daemon-reload
+  sudo systemctl enable --now aoi-grader.service
+  sudo systemctl restart aoi-grader.service
+  echo "== The grader runs as the service 'aoi-grader': press สแกน on the buying order in AOI"
+  echo "   status: systemctl status aoi-grader    log: journalctl -u aoi-grader -f"
+  exit 0
+fi
+
 if [ "${1:-}" = "demo" ]; then
   echo "== Demo mode: no database, nothing is saved"
   AOI_DB=memory exec "$PY" run.py

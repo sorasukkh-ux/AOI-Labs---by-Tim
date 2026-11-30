@@ -43,7 +43,7 @@
 </div>
 {% if view == 'closed' %}<p class="cap-note tight" id="bs-closed-note">{{ t('bsClosedNote', n=closed_limit) }}</p>{% endif %}
 
-<div id="bs-status-update-list"{% if grade_wait %} data-live data-live-refresh="5"{% endif %}>
+<div id="bs-status-update-list"{% if grade_wait or grade_scans %} data-live data-live-refresh="5"{% endif %}>
   {% for order in orders %}
   {% set editable = can_edit and order.is_open %}
   {% set material = mat_name(order.MAT_CODE) %}
@@ -129,9 +129,15 @@
     <form method="post" action="{{ url_for('service_buysell.grades') }}" class="gr-wait" data-grade-wait="{{ order.ORD_ID }}">
       {{ hidden() }}<input type="hidden" name="back" value="list"><input type="hidden" name="ORD_ID" value="{{ order.ORD_ID }}"><input type="hidden" name="GRADER_ID" value="{{ gw.grader }}">
       <span>&#9203; {{ t('grWaiting', grader=gw.grader, time=fmt_time(gw.until)) }}</span>
-      {% if editable %}<button class="action small" type="submit" name="action" value="untarget">{{ t('grTargetCancel') }}</button>{% endif %}
+      {% if editable %}<button class="action small primary" type="submit" name="action" value="scan" data-grade-scan>&#128247; {{ t('grScanBtn') }}</button>
+      <button class="action small" type="submit" name="action" value="untarget">{{ t('grTargetCancel') }}</button>{% endif %}
     </form>
     {% endfor %}
+    {# update 144: what the grader service is doing with the scan pressed here #}
+    {% set sc = grade_scans.get(order.ORD_ID) %}
+    {% if sc %}<p class="bs-note gr-scan-state gs-{{ sc.state }}" data-grade-scan-state="{{ sc.state }}">&#128247;
+      {% if sc.state == 'R' %}{{ t('grScanStateR', grader=sc.grader) }}{% elif sc.state == 'S' %}{{ t('grScanStateS', grader=sc.grader) }}
+      {% elif sc.state == 'D' %}{{ t('grScanStateD', id=sc.grade or '') }}{% else %}{{ t('grScanStateE', msg=t('grScanTimeout') if sc.msg == 'timeout' else (sc.msg or '-')) }}{% endif %}</p>{% endif %}
     {% set chosen = on|map(attribute='grader')|list %}
     {% set free = grade_devs|rejectattr('GRADER_ID', 'in', chosen)|list %}
     {% if editable and (free or not grade_devs) %}

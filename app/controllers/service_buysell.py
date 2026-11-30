@@ -138,7 +138,7 @@ def order_list():
     grades = grade.for_orders([o["ORD_ID"] for o in orders if o["ORD_TYPE"] == bs.BUY])
     return render_template("service/buysell_list.html", grades=grades, grade_free=grade.unlinked(operating_branch()),
                            grade_wait=grade.waiting(operating_branch()), grade_differs=grade.differs, grade_average=grade.average,
-                           grade_devs=grade.choosable(operating_branch()),
+                           grade_devs=grade.choosable(operating_branch()), grade_scans=grade.scan_states(operating_branch()),
                            orders=orders, q=q, view=view, view_arg=None if view == "active" else view,
                            views=list(VIEWS), counts=counts, status_counts=status_counts, closed_limit=CLOSED_LIMIT,
                            status=status, ord_type=ord_type, filters=VIEWS[view], status_keys=BS_STATUS_KEYS,
@@ -180,10 +180,13 @@ def grades():
                 if request.form.get("back") == "list":
                     return _back_to_list()
                 return redirect(url_for("service_buysell.grades", _anchor="gr-results"))
-            elif action in ("attach", "detach", "target", "untarget"):
+            elif action in ("attach", "detach", "target", "untarget", "scan"):
                 if not can(MENU, "edit"):
                     abort(403)
-                if action == "target":                            # update 128: the grader waits for this order's sample
+                if action == "scan":                              # update 144: สแกน - the grader service scans now
+                    dev, order = grade.request_scan(branch, request.form.get("ORD_ID"), current_user()["USER_ID"], request.form.get("GRADER_ID"))
+                    flash_ok("grScanAsked", grader=dev["GRADER_ID"], id=order.get("QR_ID") or order["ORD_ID"])
+                elif action == "target":                          # update 128: the grader waits for this order's sample
                     dev, order = grade.set_target(branch, request.form.get("ORD_ID"), current_user()["USER_ID"], request.form.get("GRADER_ID"))
                     flash_ok("grTargetSet", grader=dev["GRADER_ID"], id=order.get("QR_ID") or order["ORD_ID"])
                 elif action == "untarget":

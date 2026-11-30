@@ -2878,5 +2878,14 @@
  "prTestLine": "Printer: {name}",
  "prCardTitle": "Customer card",
  "prThanks": "Thank you",
- "btnReprintLabel": "Print queue card"
+ "btnReprintLabel": "Print queue card",
+ "grScanBtn": "Scan",
+ "grScanAsked": "{grader} asked to scan the sample of #{id}.",
+ "grScanBusy": "{grader} is scanning now - wait a moment.",
+ "grScanOffline": "{grader} is offline (the grader program is not running: sudo systemctl status aoi-grader).",
+ "grScanStateR": "Waiting for {grader} to start…",
+ "grScanStateS": "{grader} is scanning and grading…",
+ "grScanStateD": "Scan done: result {id} is on this order.",
+ "grScanStateE": "Scan failed: {msg}",
+ "grScanTimeout": "the grader did not answer in 2 minutes (is the grader program running?)"
 }

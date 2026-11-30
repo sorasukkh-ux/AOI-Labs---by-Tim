@@ -2878,5 +2878,14 @@
  "prTestLine": "เครื่องพิมพ์: {name}",
  "prCardTitle": "บัตรลูกค้า",
  "prThanks": "ขอบคุณที่ใช้บริการ",
- "btnReprintLabel": "พิมพ์บัตรคิว"
+ "btnReprintLabel": "พิมพ์บัตรคิว",
+ "grScanBtn": "สแกน",
+ "grScanAsked": "สั่งให้ {grader} สแกนตัวอย่างของ #{id} แล้ว",
+ "grScanBusy": "{grader} กำลังสแกนอยู่ รอสักครู่",
+ "grScanOffline": "{grader} ไม่ได้ออนไลน์ (โปรแกรมเครื่องตรวจไม่ได้ทำงาน: sudo systemctl status aoi-grader)",
+ "grScanStateR": "รอ {grader} เริ่มสแกน…",
+ "grScanStateS": "{grader} กำลังสแกนและวิเคราะห์…",
+ "grScanStateD": "สแกนเสร็จ ผล {id} อยู่ในคำสั่งนี้แล้ว",
+ "grScanStateE": "สแกนไม่สำเร็จ: {msg}",
+ "grScanTimeout": "เครื่องตรวจไม่ตอบใน 2 นาที (โปรแกรมเครื่องตรวจทำงานอยู่ไหม?)"
 }

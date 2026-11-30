@@ -1441,7 +1441,7 @@ class Update9(Base):
         self.assertEqual(next(b for b in self.db("AOIMS_SYSPARAM") if b["BRANCH_ID"] == "factory2")["SYSP_ELEC_RATE"], 5.0)
         page = self.text("/automation/electricity?days=1")
         self.assertIn("500.00", page)                                             # 100 kWh x 5
-        month = next(r for r in self.db("AOITS_METER_READ"))["READ_DATE"].astimezone(timezone(timedelta(hours=7))).strftime("%Y-%m")
+        month = next(r for r in self.db("AOITS_METER_READ") if r["USED_KWH"])["READ_DATE"].astimezone(timezone(timedelta(hours=7))).strftime("%Y-%m")   # the month the 100 kWh count in
         self.post("/automation/electricity", {"action": "post", "MONTH": month})
         self.post("/automation/electricity", {"action": "post", "MONTH": month})  # once only
         entries = [e for e in self.db("AOITS_ACCOUNT") if e["REF_ORD_ID"].startswith("EL-")]
@@ -6552,3 +6552,58 @@ class Update143(Base):
         self.assertIn('data-doc="label" data-ref="%s"' % o["ORD_ID"], page)
         self.assertIn("Print queue card", page)
         self.assertIn('data-doc="label"', self.text("/service/milling/%s?popup=1" % o["ORD_ID"]))
+
+
+class Update144(Update132):
+    """สแกน in AOI: the grader runs as a service on the NUC, takes the request, scans, grades and sends to the order."""
+
+    def test_grader_program(self):
+        pass
+
+    def test_scan_button(self):
+        try:
+            import cv2
+        except ImportError:
+            self.skipTest("OpenCV not installed")
+        import tempfile
+        sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
+        import aoi_grader
+        key = self.key()
+        self.login("admin")
+        self.client.get("/lang/en")
+        ord_id = self.buy_order()
+        # the grader service is not running (never called AOI): สแกน says so
+        self.post("/service/buysell/grades", {"action": "scan", "ORD_ID": ord_id, "back": "list"}, "/service/buysell/")
+        self.assertNotIn("data-grade-scan-state", self.text("/service/buysell/"))
+        h = {"X-Device-Key": key}
+        self.assertEqual(self.client.get("/api/v1/graders/F2-GRADER/command", headers=h).get_json(), {"ok": True, "scan": False})
+        self.post("/service/buysell/grades", {"action": "scan", "ORD_ID": ord_id, "back": "list"}, "/service/buysell/")
+        page = self.text("/service/buysell/")
+        self.assertIn('data-grade-scan-state="R"', page)
+        self.assertIn("data-grade-scan", page)
+        # the service: one round with a fake scanner, AOI reached through the test client
+        tmp = tempfile.mkdtemp()
+        cfg = dict(aoi_grader.DEFAULTS, grader="F2-GRADER", key=key, queue=os.path.join(tmp, "q"), scans=os.path.join(tmp, "s"))
+
+        def call(c, path, body=None, timeout=20):
+            url = "/api/v1/graders/F2-GRADER" + path
+            r = self.client.get(url, headers=h) if body is None else self.client.post(url, json=body, headers=h)
+            return r.get_json()
+        orig = aoi_grader.call
+        aoi_grader.call = call
+        try:
+            png = cv2.imencode(".png", self.picture())[1].tobytes()
+            self.assertEqual(aoi_grader.serve(cfg, scan_fn=lambda: png, say=lambda *a: None, once=True), 1)
+            g = self.db("AOITS_GRADE")
+            self.assertEqual((len(g), g[0]["ORD_ID"]), (1, ord_id))
+            self.assertIn('data-grade-scan-state="D"', self.text("/service/buysell/"))
+            self.assertEqual(call(cfg, "/command"), {"ok": True, "scan": False})          # once per press
+            # a scan that fails (no grains): the reason is on the order card
+            self.post("/service/buysell/grades", {"action": "scan", "ORD_ID": ord_id, "back": "list"}, "/service/buysell/")
+            blank = cv2.imencode(".png", self.picture() * 0)[1].tobytes()
+            aoi_grader.serve(cfg, scan_fn=lambda: blank, say=lambda *a: None, once=True)
+            page = self.text("/service/buysell/")
+            self.assertIn('data-grade-scan-state="E"', page)
+            self.assertIn("Scan failed", page)
+        finally:
+            aoi_grader.call = orig
