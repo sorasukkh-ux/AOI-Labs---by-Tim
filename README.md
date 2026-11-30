@@ -340,6 +340,15 @@ are kept in `AOITS_SYSLOG` (14 days), the checks in `AOITS_HEALTH` (7 days).
 customer's LINE when "Also send to the customer's LINE" is ticked (shown for customers linked to LINE); "Send to LINE
 only" sends without printing. The same public https address is needed as for the queue QR (update 47).
 
+## Unlock a user on the server (update 142, DB 1.83)
+
+After 5 wrong passwords a user is locked; another administrator unlocks it on User Maintenance. When the admin itself is locked, on the server (in the AOI folder):
+
+    .venv/bin/python -m scripts.reset_user admin               unlock, keep the password
+    .venv/bin/python -m scripts.reset_user admin --password    unlock and type a new password (8+ characters)
+
+(Use `python3` instead of `.venv/bin/python` when there is no .venv folder.)
+
 ## Server printing (update 141, DB 1.83)
 
 Phones and tablets never print: every Print button (queue card at registration and in the order details, customer card, Print Billing receipt, grading slip) asks the server (`POST /print`), which prints on the branch's default printer. The server draws the document as a black-and-white picture (Thai text and QR) and sends ESC/POS to the printer: USB on the NUC (`/dev/usb/lp0`, Epson TM-T81III) or LAN port 9100 later. Retry 3 times 10 s apart, then Failed with the reason; Reprint (with a reason) on the job list. Without a printer (Codespaces) the screens still print through the browser.

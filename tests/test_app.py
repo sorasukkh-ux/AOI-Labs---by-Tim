@@ -6522,3 +6522,20 @@ class Update141(Base):
             self.assertTrue(200 < img.size[1] < 2000)
             data = printing.escpos(img)
             self.assertEqual(data[:2], b"\x1b@")
+
+
+class Update142(Base):
+    """scripts/reset_user.py: unlock a locked user (admin) and set a new password on the server."""
+
+    def test_reset_user(self):
+        from scripts import reset_user
+        with self.app.app_context():
+            from app.db import get_db
+            db = get_db()
+            db["AOIMS_USER"].update_one({"USER_ID": "admin"}, {"$set": {"USER_STATUS": "L", "LOGIN_FAIL_COUNT": 5}})
+            self.assertIsNone(reset_user.reset(db, "nobody"))
+            self.assertTrue(reset_user.reset(db, "admin", "newpass123"))
+            u = db["AOIMS_USER"].find_one({"USER_ID": "admin"})
+            self.assertEqual((u["USER_STATUS"], u["LOGIN_FAIL_COUNT"]), ("A", 0))
+        r = self.client.post("/login", data={"csrf_token": self.token("/login"), "user_id": "admin", "password": "newpass123", "branch": "factory2"})
+        self.assertEqual(r.status_code, 302)
