@@ -344,7 +344,7 @@ only" sends without printing. The same public https address is needed as for the
 
 The NUC has no keyboard at the counter, so the grader program runs in the background and scans when the staff ask in AOI:
 
-1. Once on the NUC (in the AOI folder): `/usr/bin/python3 scripts/aoi_grader.py --init` (address `http://127.0.0.1:5000`, grader id, device key from Rice Quality Grading > New key), then `bash start.sh install-grader` (service `aoi-grader`, starts at boot, restarts after a crash).
+1. Once on the NUC (in the AOI folder): `.venv/bin/python scripts/aoi_grader.py --init` (address `http://127.0.0.1:5000`, grader id, device key from Rice Quality Grading > New key), then `bash start.sh install-grader` (service `aoi-grader`, starts at boot, restarts after a crash). Update 145: it uses AOI's own Python (.venv) with OpenCV (`opencv-python-headless`, installed by pip when missing) - Ubuntu 26.04 has no python3-opencv for its Python.
 2. Staff: on the buying order press **เลือกออเดอร์นี้เพื่อตรวจ**, put the grains on the scanner, press **📷 สแกน**. The card shows waiting -> scanning -> done (the result is on the order) or the reason it failed (no grains, grains touching, scanner missing). Paddy orders are graded as paddy, rice orders as milled rice.
 3. Check: `systemctl status aoi-grader`, log `journalctl -u aoi-grader -f`.
 

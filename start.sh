@@ -135,8 +135,16 @@ fi
 # update 144: the rice grader (scanner) as a service - scans when สแกน is pressed on the buying order in AOI
 if [ "${1:-}" = "install-grader" ]; then
   if ! command -v systemctl >/dev/null 2>&1; then echo "systemd is not available here: nothing to install"; exit 1; fi
-  if [ ! -f grader.json ]; then echo "Run first:  /usr/bin/python3 scripts/aoi_grader.py --init   (AOI address http://127.0.0.1:5000, grader id, device key)"; exit 1; fi
-  /usr/bin/python3 -c "import cv2, numpy" 2>/dev/null || sudo apt-get install -y python3-opencv python3-numpy sane-utils
+  if [ ! -f grader.json ]; then echo "Run first:  $PY scripts/aoi_grader.py --init   (AOI address http://127.0.0.1:5000, grader id, device key)"; exit 1; fi
+  # update 145: the Python that has OpenCV - AOI's own (.venv) first; Ubuntu 26.04 has no python3-opencv for its Python yet
+  GPY=""
+  for c in "$PY" /usr/bin/python3; do "$c" -c "import cv2, numpy" 2>/dev/null && { GPY="$c"; break; }; done
+  if [ -z "$GPY" ]; then
+    echo "== Installing OpenCV for the grader (opencv-python-headless)"
+    "$PY" -m pip install -q opencv-python-headless numpy && GPY="$PY"
+  fi
+  if [ -z "$GPY" ]; then echo "OpenCV could not be installed: $PY -m pip install opencv-python-headless numpy"; exit 1; fi
+  command -v scanimage >/dev/null 2>&1 || sudo apt-get install -y sane-utils
   DIR=$(pwd); WHO=$(id -un)
   sudo usermod -aG scanner,lp "$WHO" 2>/dev/null || true
   sudo tee /etc/systemd/system/aoi-grader.service >/dev/null <<UNIT
@@ -149,7 +157,7 @@ Wants=network-online.target
 User=${WHO}
 WorkingDirectory=${DIR}
 Environment=PYTHONUNBUFFERED=1
-ExecStart=/usr/bin/python3 scripts/aoi_grader.py --service
+ExecStart=${GPY} scripts/aoi_grader.py --service
 Restart=always
 RestartSec=5
 
