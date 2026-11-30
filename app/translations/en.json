@@ -2877,5 +2877,6 @@
  "prTestTitle": "Printer test page",
  "prTestLine": "Printer: {name}",
  "prCardTitle": "Customer card",
- "prThanks": "Thank you"
+ "prThanks": "Thank you",
+ "btnReprintLabel": "Print queue card"
 }

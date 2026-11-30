@@ -242,14 +242,15 @@
       .then(function (res) { say(res.message || "", !res.ok); button.disabled = false; })
       .catch(function () { say("LINE: no connection", true); button.disabled = false; });
   });
-  document.querySelectorAll("[data-print]").forEach(function (button) {
-    button.addEventListener("click", function () {
-      if (!button.getAttribute("data-doc")) return window.print();
-      button.disabled = true;
-      window.AOIPrint(button.getAttribute("data-doc"), button.getAttribute("data-ref")).then(function (res) {
-        button.disabled = false;
-        if (res && res.fallback) window.print();
-      });
+  // update 143: delegated - also buttons on refreshed list cards and in pop-ups loaded later
+  document.addEventListener("click", function (event) {
+    var button = event.target.closest("[data-print]");
+    if (!button || button.disabled) return;
+    if (!button.getAttribute("data-doc")) return window.print();
+    button.disabled = true;
+    window.AOIPrint(button.getAttribute("data-doc"), button.getAttribute("data-ref")).then(function (res) {
+      button.disabled = false;
+      if (res && res.fallback) window.print();
     });
   });
 

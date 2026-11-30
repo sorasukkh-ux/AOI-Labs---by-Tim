@@ -6539,3 +6539,16 @@ class Update142(Base):
             self.assertEqual((u["USER_STATUS"], u["LOGIN_FAIL_COUNT"]), ("A", 0))
         r = self.client.post("/login", data={"csrf_token": self.token("/login"), "user_id": "admin", "password": "newpass123", "branch": "factory2"})
         self.assertEqual(r.status_code, 302)
+
+
+class Update143(Base):
+    """Print the queue card again from the Milling Order List card and the details pop-up."""
+
+    def test_reprint_buttons(self):
+        self.login("admin")
+        self.client.get("/lang/en")
+        o = self.new_order()
+        page = self.text("/service/milling/")
+        self.assertIn('data-doc="label" data-ref="%s"' % o["ORD_ID"], page)
+        self.assertIn("Print queue card", page)
+        self.assertIn('data-doc="label"', self.text("/service/milling/%s?popup=1" % o["ORD_ID"]))

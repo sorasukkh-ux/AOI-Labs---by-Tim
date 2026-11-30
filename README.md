@@ -340,6 +340,10 @@ are kept in `AOITS_SYSLOG` (14 days), the checks in `AOITS_HEALTH` (7 days).
 customer's LINE when "Also send to the customer's LINE" is ticked (shown for customers linked to LINE); "Send to LINE
 only" sends without printing. The same public https address is needed as for the queue QR (update 47).
 
+## Print the queue card again (update 143, DB 1.83)
+
+Each card on the Milling Order List has **พิมพ์บัตรคิว** (Print queue card) next to รายละเอียด, and the details pop-up has it too: the server prints the queue card again on the branch printer. The print buttons now work on cards refreshed by the list and in pop-ups.
+
 ## Unlock a user on the server (update 142, DB 1.83)
 
 After 5 wrong passwords a user is locked; another administrator unlocks it on User Maintenance. When the admin itself is locked, on the server (in the AOI folder):

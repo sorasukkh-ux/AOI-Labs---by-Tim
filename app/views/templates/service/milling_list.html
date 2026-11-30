@@ -60,6 +60,8 @@
       {% if nf.NOTIFY_FLG != '1' and editable %}<form method="post" action="{{ url_for('service_milling.line_resend', ord_id=order.ORD_ID) }}" class="inline-form">{{ hidden() }}<button class="action small-btn" type="submit">{{ t('lnResend') }}</button></form>{% endif %}
       {% endif %}
       <a class="action order-detail-btn" href="{{ url_for('service_milling.order_detail', ord_id=order.ORD_ID) }}" data-popup{% if auto_open %} data-auto-popup{% endif %}>{{ t('colDetails') }}</a>
+      {# update 143: print the queue card again (the server prints it) #}
+      <button class="action order-detail-btn ord-print-btn" type="button" data-print data-doc="label" data-ref="{{ order.ORD_ID }}">&#128424; {{ t('btnReprintLabel') }}</button>
       <span class="ord-cust">{{ order.customer.get('CUST_NAME', order.CUST_CODE) }} &middot; {{ order.registered_text }}</span>
     </div>
 

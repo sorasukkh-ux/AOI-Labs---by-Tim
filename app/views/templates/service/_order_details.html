@@ -158,6 +158,7 @@
   </ol>
   {% endif %}
   <div class="od-qr" data-qr="{{ label.qr }}"></div>
+  {% if popup %}<button class="action small mt6" type="button" data-print data-doc="label" data-ref="{{ order.ORD_ID }}">&#128424; {{ t('btnReprintLabel') }}</button>{% endif %}
   {% if order.can_request_cancel and can_edit %}
   <form method="post" action="{{ url_for('service_milling.cancel_request', ord_id=order.ORD_ID) }}" class="od-actions">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

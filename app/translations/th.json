@@ -2877,5 +2877,6 @@
  "prTestTitle": "หน้าทดสอบเครื่องพิมพ์",
  "prTestLine": "เครื่องพิมพ์: {name}",
  "prCardTitle": "บัตรลูกค้า",
- "prThanks": "ขอบคุณที่ใช้บริการ"
+ "prThanks": "ขอบคุณที่ใช้บริการ",
+ "btnReprintLabel": "พิมพ์บัตรคิว"
 }
