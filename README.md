@@ -340,6 +340,12 @@ are kept in `AOITS_SYSLOG` (14 days), the checks in `AOITS_HEALTH` (7 days).
 customer's LINE when "Also send to the customer's LINE" is ticked (shown for customers linked to LINE); "Send to LINE
 only" sends without printing. The same public https address is needed as for the queue QR (update 47).
 
+## Grader: refused key no longer silent (update 149, DB 1.84)
+
+The grader service logs one line whenever its link to AOI changes: "AOI REFUSED the key (401)" (New key + --init),
+"AOI NOT REACHABLE" or "AOI accepted the key". `--init` says the key prompt is hidden (paste with Ctrl+Shift+V) and
+tests the key at the end. No DB change.
+
 ## LINE QR links fixed (update 148, DB 1.84)
 
 LINE's chat link is `https://line.me/R/oaMessage/<OA>/?<message>` - the message comes right after `?`. AOI put

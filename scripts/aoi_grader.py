@@ -77,6 +77,8 @@ def init_config(path):
     for name, label in (("url", "AOI address (e.g. https://aoi.example.com)"), ("grader", "Grader id (e.g. F2-GRADER)"),
                         ("key", "Device key (Rice quality grading > New key)")):
         prompt = "%s [%s]: " % (label, "kept" if name == "key" and cfg[name] else cfg[name])
+        if name == "key":                         # update 149: the hidden prompt looked dead
+            print("  (the key is hidden while you type or paste - paste with Ctrl+Shift+V, then press Enter)")
         answer = (getpass.getpass(prompt) if name == "key" else input(prompt)).strip()     # update 146: the key is not shown
         if answer:
             cfg[name] = answer
@@ -85,7 +87,20 @@ def init_config(path):
         json.dump(cfg, f, indent=1)
     os.chmod(path, 0o600)
     print("Saved %s (it holds the device key: do not share it)." % path)
+    print(link_text(call(cfg, "/command", None, 6), cfg))
     return cfg
+
+
+def link_text(info, cfg):
+    """Update 149: one line about the link to AOI (shown by --init and logged by the service when it changes)."""
+    if info.get("http") == 401:
+        return ("AOI REFUSED the key of %s (401): in AOI press New key on this grader, then run --init again "
+                "and paste the new key." % cfg["grader"])
+    if info.get("http"):
+        return "AOI answered HTTP %s: %s" % (info["http"], (info.get("body") or "")[:120])
+    if info.get("offline"):
+        return "AOI NOT REACHABLE at %s (%s) - is AOI running?" % (cfg["url"], info.get("error") or "")
+    return "AOI accepted the key: %s is online." % cfg["grader"]
 
 
 # ---------- AOI ----------
@@ -284,8 +299,13 @@ def serve(cfg, scan_fn=None, say=print, once=False, poll=1.5):
     scan_fn = scan_fn or (lambda: scan(cfg))
     number, last_flush = 0, 0.0
     say("AOI grader service %s (program %s) -> %s: waiting for สแกน in AOI" % (cfg["grader"], VERSION, cfg["url"]))
+    last_link = None
     while True:
         info = call(cfg, "/command", None, 6)
+        link = link_text(info, cfg)
+        if link != last_link:                                  # update 149: a refused key is no longer silent
+            say(link)
+            last_link = link
         if info.get("scan"):
             number += 1
             say("Scan for order %s (%s)" % (info.get("order"), info.get("sample")))

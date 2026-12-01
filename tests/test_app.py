@@ -6695,3 +6695,15 @@ class Update148(Base):
                 self.assertEqual(line_link.answer_text("U1", "text=สมัคร")[1], "reg_invite")
         finally:
             os.environ.pop("AOI_LINE_OA_ID", None)
+
+
+class Update149(Base):
+    """The grader service logs when AOI refuses its key or cannot be reached (it was silent)."""
+
+    def test_link_text(self):
+        sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
+        import aoi_grader
+        cfg = dict(aoi_grader.DEFAULTS, grader="F1-GRADER", url="http://localhost:5000")
+        self.assertIn("REFUSED", aoi_grader.link_text({"ok": False, "http": 401}, cfg))
+        self.assertIn("NOT REACHABLE", aoi_grader.link_text({"ok": False, "offline": True, "error": "x"}, cfg))
+        self.assertIn("accepted", aoi_grader.link_text({"ok": True, "scan": False}, cfg))
