@@ -2887,5 +2887,7 @@
  "grScanStateS": "{grader} is scanning and grading…",
  "grScanStateD": "Scan done: result {id} is on this order.",
  "grScanStateE": "Scan failed: {msg}",
- "grScanTimeout": "the grader did not answer in 2 minutes (is the grader program running?)"
+ "grScanTimeout": "the grader did not answer in 2 minutes (is the grader program running?)",
+ "grScanSeePhoto": "See the scanned picture",
+ "grScanSeeResult": "See the result picture"
 }

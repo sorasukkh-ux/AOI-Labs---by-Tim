@@ -340,6 +340,13 @@ are kept in `AOITS_SYSLOG` (14 days), the checks in `AOITS_HEALTH` (7 days).
 customer's LINE when "Also send to the customer's LINE" is ticked (shown for customers linked to LINE); "Send to LINE
 only" sends without printing. The same public https address is needed as for the queue QR (update 47).
 
+## See the scanned picture (update 146, DB 1.84)
+
+- A scan that cannot be graded now comes back with its picture: the order card shows the reason, a thumbnail and **ดูภาพที่สแกน** (bright background = the raw scan; few / touching grains = the marked picture: green whole, red broken, yellow touching).
+- A finished scan shows the marked result picture on the card (**ดูภาพผลตรวจ**).
+- Touching grains no longer stop the scan: they are left out (yellow) and the separate ones are graded; refused only when fewer than 40 separate grains are left (`min_single` in grader.json).
+- `aoi_grader.py --init` no longer shows the device key while it is typed.
+
 ## สแกน from AOI - the grader as a service on the NUC (update 144, DB 1.84)
 
 The NUC has no keyboard at the counter, so the grader program runs in the background and scans when the staff ask in AOI:

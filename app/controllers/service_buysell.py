@@ -240,6 +240,19 @@ def grade_photo(grade_id):
     return resp
 
 
+@bp.route("/grades/scan-photo/<grader_id>")
+@require(MENU)
+def scan_photo(grader_id):
+    """Update 146: the picture of the last scan that could not be graded (what the scanner saw)."""
+    from ..models import grade
+    found = grade.scan_photo(operating_branch(), grader_id)
+    if not found:
+        abort(404)
+    response = current_app.response_class(found[0], mimetype=found[1])
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 @bp.route("/grades/<grade_id>/report")
 @require(MENU)
 def grade_report(grade_id):

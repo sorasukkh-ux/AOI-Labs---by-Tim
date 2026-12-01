@@ -329,7 +329,7 @@ def request_scan(branch_id, ord_id, ope_user, grader_id=None):
     sample = "paddy" if var.kind_of(order.get("MAT_CODE") or "") == var.PADDY else "white"
     col(DEV).update_one({"GRADER_ID": dev["GRADER_ID"]}, {"$set": {
         "SCAN_STATE": SCAN_ASKED, "SCAN_ORD": order["ORD_ID"], "SCAN_SAMPLE": sample, "SCAN_USER": ope_user,
-        "SCAN_ASKED": now_utc(), "SCAN_START": None, "SCAN_END": None, "SCAN_MSG": None, "SCAN_GRADE": None}})
+        "SCAN_ASKED": now_utc(), "SCAN_START": None, "SCAN_END": None, "SCAN_MSG": None, "SCAN_GRADE": None, "SCAN_PHOTO": False}})
     return dev, order
 
 
@@ -351,8 +351,26 @@ def report_scan(dev, body):
     """The grader could not scan / grade (no grains, scanner busy ...): the reason shows on the order card."""
     if not isinstance(body, dict) or body.get("state") != "error":
         raise ValidationError("grErrBody")
-    col(DEV).update_one({"GRADER_ID": dev["GRADER_ID"]}, {"$set": {"SCAN_STATE": SCAN_ERROR, "SCAN_END": now_utc(),
+    photo, mime = _photo(body.get("photo"))            # update 146: the picture of the scan that could not be graded
+    if photo:
+        col(PHOTO).delete_many({"GRADE_ID": scan_photo_id(dev["GRADER_ID"])})
+        col(PHOTO).insert_one({"GRADE_ID": scan_photo_id(dev["GRADER_ID"]), "MIME": mime,
+                               "DATA": base64.b64encode(photo).decode("ascii"), "REGIST_DATE": now_utc()})
+    col(DEV).update_one({"GRADER_ID": dev["GRADER_ID"]}, {"$set": {"SCAN_STATE": SCAN_ERROR, "SCAN_END": now_utc(), "SCAN_PHOTO": bool(photo),
                                                                     "SCAN_MSG": clean_text(body.get("message"), 200) or "error"}})
+
+
+def scan_photo_id(grader_id):
+    return "SCAN-" + grader_id
+
+
+def scan_photo(branch_id, grader_id):
+    """(bytes, mime) of the last failed scan's picture of a grader of this branch, or None."""
+    dev = device(branch_id, grader_id)
+    if not dev:
+        return None
+    doc = col(PHOTO).find_one({"GRADE_ID": scan_photo_id(dev["GRADER_ID"])}, NO_ID)
+    return (base64.b64decode(doc["DATA"]), doc["MIME"]) if doc else None
 
 
 def scan_states(branch_id):
@@ -364,7 +382,9 @@ def scan_states(branch_id):
             state = d.get("SCAN_STATE")
             if state == SCAN_ASKED and now_utc() - d["SCAN_ASKED"] > timedelta(seconds=SCAN_WAIT_SECONDS):
                 state, d["SCAN_MSG"] = SCAN_ERROR, "timeout"
-            out[d["SCAN_ORD"]] = {"grader": d["GRADER_ID"], "state": state, "msg": d.get("SCAN_MSG"), "grade": d.get("SCAN_GRADE")}
+            out[d["SCAN_ORD"]] = {"grader": d["GRADER_ID"], "state": state, "msg": d.get("SCAN_MSG"), "grade": d.get("SCAN_GRADE"),
+                                  "photo": bool(d.get("SCAN_PHOTO")) and state == SCAN_ERROR,
+                                  "ts": int(d["SCAN_END"].timestamp()) if d.get("SCAN_END") else 0}
     return out
 
 

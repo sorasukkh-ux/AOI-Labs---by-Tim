@@ -1915,3 +1915,5 @@ tr.bd-today td { background: #fdf2f8; }
 .cap-note.bad { color: #b91c1c; }
 /* update 144: scan state on the buying order card */
 .gr-scan-state.gs-R, .gr-scan-state.gs-S { color: #1d4ed8; } .gr-scan-state.gs-D { color: #166534; } .gr-scan-state.gs-E { color: #b91c1c; }
+/* update 146: the scanned picture on the order card */
+.gr-scan-thumb { display: block; margin: 6px 0 8px; } .gr-scan-thumb img { max-width: 100%; max-height: 340px; border-radius: 8px; border: 1px solid #e5e7eb; background: #000; }

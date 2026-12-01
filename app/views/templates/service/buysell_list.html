@@ -137,7 +137,9 @@
     {% set sc = grade_scans.get(order.ORD_ID) %}
     {% if sc %}<p class="bs-note gr-scan-state gs-{{ sc.state }}" data-grade-scan-state="{{ sc.state }}">&#128247;
       {% if sc.state == 'R' %}{{ t('grScanStateR', grader=sc.grader) }}{% elif sc.state == 'S' %}{{ t('grScanStateS', grader=sc.grader) }}
-      {% elif sc.state == 'D' %}{{ t('grScanStateD', id=sc.grade or '') }}{% else %}{{ t('grScanStateE', msg=t('grScanTimeout') if sc.msg == 'timeout' else (sc.msg or '-')) }}{% endif %}</p>{% endif %}
+      {% elif sc.state == 'D' %}{{ t('grScanStateD', id=sc.grade or '') }}{% if sc.grade %} &middot; <a href="{{ url_for('service_buysell.grade_photo', grade_id=sc.grade) }}" target="_blank" rel="noopener" data-scan-photo>&#128444; {{ t('grScanSeeResult') }}</a>{% endif %}
+      {% else %}{{ t('grScanStateE', msg=t('grScanTimeout') if sc.msg == 'timeout' else (sc.msg or '-')) }}{% if sc.photo %} &middot; <a href="{{ url_for('service_buysell.scan_photo', grader_id=sc.grader) }}?t={{ sc.ts }}" target="_blank" rel="noopener" data-scan-photo>&#128444; {{ t('grScanSeePhoto') }}</a>{% endif %}{% endif %}</p>
+    {% if sc.state in ('D', 'E') and (sc.photo or sc.grade) %}<a class="gr-scan-thumb" href="{{ url_for('service_buysell.scan_photo', grader_id=sc.grader, t=sc.ts) if sc.state == 'E' else url_for('service_buysell.grade_photo', grade_id=sc.grade) }}" target="_blank" rel="noopener"><img src="{{ url_for('service_buysell.scan_photo', grader_id=sc.grader, t=sc.ts) if sc.state == 'E' else url_for('service_buysell.grade_photo', grade_id=sc.grade) }}" alt="{{ t('grScanSeePhoto') }}" loading="lazy"></a>{% endif %}{% endif %}
     {% set chosen = on|map(attribute='grader')|list %}
     {% set free = grade_devs|rejectattr('GRADER_ID', 'in', chosen)|list %}
     {% if editable and (free or not grade_devs) %}

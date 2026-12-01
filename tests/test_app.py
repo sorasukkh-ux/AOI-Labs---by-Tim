@@ -6607,3 +6607,46 @@ class Update144(Update132):
             self.assertIn("Scan failed", page)
         finally:
             aoi_grader.call = orig
+
+
+class Update146(Update132):
+    """A scan that cannot be graded comes back with its picture; touching grains are left out instead of refusing."""
+
+    def test_grader_program(self):
+        pass
+
+    def test_scan_picture(self):
+        try:
+            import cv2
+            import numpy as np
+        except ImportError:
+            self.skipTest("OpenCV not installed")
+        sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
+        import aoi_grader
+        cfg = dict(aoi_grader.DEFAULTS)
+        with self.assertRaises(aoi_grader.ScanRefused) as caught:
+            aoi_grader.analyse(255 - self.picture(), cfg, "paddy")             # bright background: the raw picture
+        self.assertEqual(caught.exception.picture.shape[:2], (1500, 2000))
+        crowded = self.picture()
+        for k in range(6):                                                    # a few pairs of touching grains
+            cv2.ellipse(crowded, (160 + k * 190, 150), (45, 12), 0.0, 0, 360, (225, 230, 235), -1)
+        values, _marked = aoi_grader.analyse(crowded, cfg, "paddy")
+        self.assertGreater(values["_touching"], 0)                            # graded, touching ones left out
+        key = self.key()
+        self.login("admin")
+        self.client.get("/lang/en")
+        ord_id = self.buy_order()
+        h = {"X-Device-Key": key}
+        self.client.get("/api/v1/graders/F2-GRADER/orders", headers=h)
+        self.post("/service/buysell/grades", {"action": "scan", "ORD_ID": ord_id, "back": "list"}, "/service/buysell/")
+        self.assertTrue(self.client.get("/api/v1/graders/F2-GRADER/command", headers=h).get_json()["scan"])
+        photo = aoi_grader.photo_b64(caught.exception.picture)
+        r = self.client.post("/api/v1/graders/F2-GRADER/scan-state", headers=h,
+                             json={"state": "error", "message": "the background is bright", "photo": photo})
+        self.assertEqual(r.status_code, 200)
+        page = self.text("/service/buysell/")
+        self.assertIn("data-scan-photo", page)
+        self.assertIn("See the scanned picture", page)
+        pic = self.client.get("/service/buysell/grades/scan-photo/F2-GRADER")
+        self.assertEqual((pic.status_code, pic.mimetype), (200, "image/jpeg"))
+        self.assertEqual(self.client.get("/service/buysell/grades/scan-photo/F1-GRADER").status_code, 404)   # other branch

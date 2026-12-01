@@ -40,6 +40,7 @@ grader.json and grader_queue/ hold the device key and the results: they are not 
 """
 import argparse
 import base64
+import getpass
 import json
 import os
 import subprocess
@@ -75,7 +76,8 @@ def init_config(path):
     cfg = load_config(path)
     for name, label in (("url", "AOI address (e.g. https://aoi.example.com)"), ("grader", "Grader id (e.g. F2-GRADER)"),
                         ("key", "Device key (Rice quality grading > New key)")):
-        answer = input("%s [%s]: " % (label, "kept" if name == "key" and cfg[name] else cfg[name])).strip()
+        prompt = "%s [%s]: " % (label, "kept" if name == "key" and cfg[name] else cfg[name])
+        answer = (getpass.getpass(prompt) if name == "key" else input(prompt)).strip()     # update 146: the key is not shown
         if answer:
             cfg[name] = answer
     cfg["url"], cfg["grader"] = cfg["url"].rstrip("/"), cfg["grader"].upper()
@@ -158,6 +160,25 @@ def scan(cfg):
 
 
 # ---------- counting the grains ----------
+class ScanRefused(ValueError):
+    """Update 146: a scan that cannot be graded - with the picture of what the scanner saw (marked when possible),
+    so the staff see the problem in AOI, not only the message."""
+
+    def __init__(self, message, picture):
+        ValueError.__init__(self, message)
+        self.picture = picture
+
+
+def _marked(image, found, px):
+    """green = whole, red = broken, yellow = touching (not measured)."""
+    import cv2
+    marked = image.copy()
+    for g in found:
+        colour = (0, 215, 255) if g.get("touch") else ((60, 60, 235) if g.get("broken") else (80, 200, 80))
+        cv2.drawContours(marked, [g["c"]], -1, colour, max(1, int(px / 5)))
+    return marked
+
+
 def analyse(image, cfg, sample="white"):
     """(values for AOI, marked picture) of a scan: BGR image, dark background, grains not touching."""
     import cv2
@@ -166,7 +187,7 @@ def analyse(image, cfg, sample="white"):
     gray = cv2.GaussianBlur(cv2.cvtColor(image, cv2.COLOR_BGR2GRAY), (5, 5), 0)
     edge = np.concatenate([gray[0], gray[-1], gray[:, 0], gray[:, -1]])
     if float(np.median(edge)) > 120:
-        raise ValueError("the background is bright: leave the scanner lid open or cover the grains with a matte black sheet")
+        raise ScanRefused("the background is bright: leave the scanner lid open or cover the grains with a matte black sheet", image)
     _t, mask = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
     mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
     contours, _h = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
@@ -177,7 +198,7 @@ def analyse(image, cfg, sample="white"):
         if length >= cfg["min_len_mm"] and width >= cfg["min_len_mm"] / 3:
             found.append({"c": c, "len": length, "wid": width, "area": area})
     if len(found) < 20:
-        raise ValueError("only %d grains found: spread about 200 grains on the glass" % len(found))
+        raise ScanRefused("only %d grains found: spread 100-200 grains on the glass" % len(found), _marked(image, found, px))
     typical = float(np.median([g["area"] for g in found]))
     whole_len = float(np.percentile([g["len"] for g in found if g["area"] <= 1.8 * typical], 90))
     for g in found:                                          # grains that touch show as one big shape
@@ -185,8 +206,10 @@ def analyse(image, cfg, sample="white"):
         g["broken"] = not g["touch"] and g["len"] < cfg["broken_ratio"] * whole_len
     single = [g for g in found if not g["touch"]]
     touching = sum(max(2, int(round(g["area"] / typical))) for g in found if g["touch"])
-    if touching > 0.25 * (len(single) + touching):
-        raise ValueError("too many grains touch each other (%d): spread them apart and scan again" % touching)
+    # update 146: touching grains are left out (yellow on the picture); refused only when too few separate ones are left
+    if len(single) < cfg.get("min_single", 40):
+        raise ScanRefused("only %d separate grains (%d touch each other): spread them apart and scan again" % (len(single), touching),
+                          _marked(image, found, px))
     area_all = sum(g["area"] for g in single)
     whole = 100.0 * sum(g["area"] for g in single if not g["broken"]) / area_all
     out = {"grains": len(single) + touching, "whole": round(whole, 1), "broken": round(100 - whole, 1),
@@ -204,10 +227,7 @@ def analyse(image, cfg, sample="white"):
             chalky += g["area"] if g["chalky"] else 0
             yellow += g["area"] if g["yellow"] else 0
         out.update(chalky=round(100.0 * chalky / area_all, 1), yellow=round(100.0 * yellow / area_all, 1))
-    marked = image.copy()                                    # green = whole, red = broken, yellow = touching (not measured)
-    for g in found:
-        colour = (0, 215, 255) if g["touch"] else ((60, 60, 235) if g["broken"] else (80, 200, 80))
-        cv2.drawContours(marked, [g["c"]], -1, colour, max(1, int(px / 5)))
+    marked = _marked(image, found, px)                       # green = whole, red = broken, yellow = touching (not measured)
     out["_touching"] = touching
     return out, marked
 
@@ -277,7 +297,11 @@ def serve(cfg, scan_fn=None, say=print, once=False, poll=1.5):
                       send=lambda *a, **k: call(*a, **k))
             except (ValueError, RuntimeError, subprocess.TimeoutExpired, FileNotFoundError, OSError) as error:
                 say("  Not graded: %s" % error)
-                call(cfg, "/scan-state", {"state": "error", "message": str(error)[:200]}, 6)
+                report = {"state": "error", "message": str(error)[:200]}
+                picture = getattr(error, "picture", None)       # update 146: what the scanner saw, shown in AOI
+                if picture is not None:
+                    report["photo"] = photo_b64(picture)
+                call(cfg, "/scan-state", report, 20)
         elif time.time() - last_flush > 60 and waiting(cfg):
             flush(cfg, send=lambda *a, **k: call(*a, **k), say=say)
             last_flush = time.time()
