@@ -2357,7 +2357,7 @@ class Update24(Base):
         page = self.text("/service/milling/")
         self.assertIn("Customer not linked to LINE yet", page)                 # the reason is on the card
         detail = self.text("/service/milling/" + ord_id)
-        self.assertIn("oaMessage/%40783ycdvd/?text=LINK%20" + ord_id, detail)  # the LINE QR on the label
+        self.assertIn("oaMessage/%40783ycdvd/?LINK%20" + ord_id, detail)  # the LINE QR on the label
         with self.app.app_context():
             from app.models import line_link
             code = line_link.link_text(ord_id)
@@ -6650,3 +6650,48 @@ class Update146(Update132):
         pic = self.client.get("/service/buysell/grades/scan-photo/F2-GRADER")
         self.assertEqual((pic.status_code, pic.mimetype), (200, "image/jpeg"))
         self.assertEqual(self.client.get("/service/buysell/grades/scan-photo/F1-GRADER").status_code, 404)   # other branch
+
+
+class Update147(Base):
+    """The LINE member leaflet as a PNG picture (general and per batch), branch checked."""
+
+    def test_leaflet_picture(self):
+        import os
+        os.environ["AOI_LINE_OA_ID"] = "@aoitest"
+        os.environ["AOI_PUBLIC_URL"] = "https://aoi.example"
+        try:
+            self.login("admin")
+            self.client.get("/lang/en")
+            self.post("/admin/customers/leaflet?branch=factory2", {"branch": "factory2", "LEAF_NAME": "Market day"}, "/admin/customers/leaflet?branch=factory2")
+            page = self.text("/admin/customers/leaflet?branch=factory2")
+            self.assertIn("lf-png-general", page)
+            self.assertIn("Download picture", page)
+            self.assertIn("leaflet/picture", self.text("/admin/customers/leaflet/print?branch=factory2&id=L0001"))
+            for url, name in (("/admin/customers/leaflet/picture?branch=factory2", "AOI-LINE-leaflet.png"),
+                              ("/admin/customers/leaflet/picture?branch=factory2&id=L0001", "AOI-LINE-leaflet-L0001.png")):
+                r = self.client.get(url)
+                self.assertEqual((r.status_code, r.mimetype), (200, "image/png"))
+                self.assertIn(name, r.headers["Content-Disposition"])
+                self.assertTrue(r.data.startswith(b"\x89PNG"))
+            self.assertEqual(self.client.get("/admin/customers/leaflet/picture?branch=factory2&id=L9999").status_code, 404)
+        finally:
+            os.environ.pop("AOI_LINE_OA_ID", None)
+            os.environ.pop("AOI_PUBLIC_URL", None)
+
+
+class Update148(Base):
+    """LINE oaMessage links carry the message right after '?' (no 'text='); old prints with 'text=' still work."""
+
+    def test_oa_message_link(self):
+        import os
+        from app.models import member_reg, line_link
+        os.environ["AOI_LINE_OA_ID"] = "@783ycdvd"
+        try:
+            with self.app.app_context():
+                url = member_reg.qr_url(None)
+                self.assertTrue(url.startswith("https://line.me/R/oaMessage/%40783ycdvd/?%E0"), url)
+                self.assertNotIn("text=", url)
+                self.assertNotIn("text=", member_reg.qr_url("L0001"))
+                self.assertEqual(line_link.answer_text("U1", "text=สมัคร")[1], "reg_invite")
+        finally:
+            os.environ.pop("AOI_LINE_OA_ID", None)

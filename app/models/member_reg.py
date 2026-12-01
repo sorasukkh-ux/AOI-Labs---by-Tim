@@ -80,7 +80,7 @@ def qr_url(leaf_id=None):
     if not oa_id():
         return None
     for short in (False, True):
-        url = "https://line.me/R/oaMessage/%s/?text=%s" % (urllib.parse.quote(oa_id()), urllib.parse.quote(reg_text(leaf_id, short)))
+        url = "https://line.me/R/oaMessage/%s/?%s" % (urllib.parse.quote(oa_id()), urllib.parse.quote(reg_text(leaf_id, short)))
         if len(url) <= QR_MAX:
             return url
     return url

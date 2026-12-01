@@ -1,7 +1,7 @@
 """LINE registration: the customer's LINE user ID comes from the LINE webhook (POST /line/webhook).
 
 LINE only gives a person's user ID to the Official Account they talk to, so the customer links themself:
-  * the queue label has a second QR "LINE" (https://line.me/R/oaMessage/<OA>/?text=LINK <order>-<check>): the
+  * the queue label has a second QR "LINE" (https://line.me/R/oaMessage/<OA>/?LINK <order>-<check>): the
     customer scans it, adds the account and sends the ready-made message. The order's customer gets the user ID.
     <check> is 6 characters derived from the order and AOI_SECRET_KEY, so order numbers cannot be guessed.
   * or the customer sends the mobile number registered at the mill. It links only when exactly one customer
@@ -60,7 +60,7 @@ def ticket_url(ord_id):
     The same works with a customer code (Customer Maintenance > Link another LINE account)."""
     if not oa_id():
         return None
-    return "https://line.me/R/oaMessage/%s/?text=%s" % (urllib.parse.quote(oa_id()), urllib.parse.quote(link_text(ord_id)))
+    return "https://line.me/R/oaMessage/%s/?%s" % (urllib.parse.quote(oa_id()), urllib.parse.quote(link_text(ord_id)))
 
 
 def unlink(cust_code, ope_user):

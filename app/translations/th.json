@@ -2889,5 +2889,6 @@
  "grScanStateE": "สแกนไม่สำเร็จ: {msg}",
  "grScanTimeout": "เครื่องตรวจไม่ตอบใน 2 นาที (โปรแกรมเครื่องตรวจทำงานอยู่ไหม?)",
  "grScanSeePhoto": "ดูภาพที่สแกน",
- "grScanSeeResult": "ดูภาพผลตรวจ"
+ "grScanSeeResult": "ดูภาพผลตรวจ",
+ "lfPicture": "ดาวน์โหลดรูปภาพ"
 }

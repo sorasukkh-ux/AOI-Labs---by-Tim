@@ -2889,5 +2889,6 @@
  "grScanStateE": "Scan failed: {msg}",
  "grScanTimeout": "the grader did not answer in 2 minutes (is the grader program running?)",
  "grScanSeePhoto": "See the scanned picture",
- "grScanSeeResult": "See the result picture"
+ "grScanSeeResult": "See the result picture",
+ "lfPicture": "Download picture"
 }

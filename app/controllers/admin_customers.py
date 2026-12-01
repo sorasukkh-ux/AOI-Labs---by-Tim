@@ -188,6 +188,27 @@ def leaflet():
                            origin=request.host_url.rstrip("/"), can_edit=can(MENU, "edit"), fmt_date=fmt_date, to_local=to_local)
 
 
+@bp.route("/leaflet/picture")
+@require(MENU)
+def leaflet_picture():
+    """Update 147: the leaflet as a PNG picture (download), the same QR as the printed leaflet."""
+    from flask import Response
+    from ..models import member_reg, line_link, leaflet_png
+    branch = _leaf_branch()
+    leaf = member_reg.get(request.args.get("id"))
+    if request.args.get("id") and (not leaf or leaf["BRANCH_ID"] != branch):
+        abort(404)
+    leaf_id = leaf["LEAF_ID"] if leaf else None
+    try:
+        png = leaflet_png.render(member_reg.qr_url(leaf_id), line_link.oa_id(), leaf_id)
+    except ValidationError as error:
+        flash_error(error)
+        return redirect(url_for("admin_customers.leaflet", branch=branch))
+    name = "AOI-LINE-leaflet%s.png" % ("-" + leaf_id if leaf_id else "")
+    return Response(png, mimetype="image/png", headers={"Content-Disposition": "%s; filename=%s" % (
+        "inline" if request.args.get("view") else "attachment", name), "Cache-Control": "no-store"})
+
+
 @bp.route("/leaflet/print")
 @require(MENU)
 def leaflet_print():

@@ -4,6 +4,7 @@
 {# update 108 (Tim): A5 member leaflet (landscape), two on one A4 sheet with a cut line. Original design. #}
 <body class="line-poster leaflet-page">
 <div class="lf-bar"><button class="action primary lp-print" type="button" data-print>&#128424; พิมพ์ / Print (A4 · 2 ใบ)</button>
+  <a class="action" href="{{ url_for('admin_customers.leaflet_picture', id=leaf.LEAF_ID if leaf else None, branch=request.args.get('branch')) }}">&#128444; ดาวน์โหลดเป็นรูปภาพ (PNG)</a>
   <span>{{ leaf.LEAF_ID ~ ' · ' ~ leaf.LEAF_NAME if leaf else 'ใบปลิวทั่วไป (ไม่ระบุแหล่ง)' }}</span></div>
 <div class="lf-a4">
 {% for n in range(copies) %}

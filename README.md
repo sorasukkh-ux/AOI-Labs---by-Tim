@@ -340,6 +340,18 @@ are kept in `AOITS_SYSLOG` (14 days), the checks in `AOITS_HEALTH` (7 days).
 customer's LINE when "Also send to the customer's LINE" is ticked (shown for customers linked to LINE); "Send to LINE
 only" sends without printing. The same public https address is needed as for the queue QR (update 47).
 
+## LINE QR links fixed (update 148, DB 1.84)
+
+LINE's chat link is `https://line.me/R/oaMessage/<OA>/?<message>` - the message comes right after `?`. AOI put
+`text=` in front, so a customer scanning the leaflet sent "text=สมัคร". The leaflet QR (print and picture) and the
+queue label LINE QR now send only the message. AOI still understands old prints with `text=`. No DB change.
+
+## LINE leaflet as a picture (update 147, DB 1.84)
+
+Customers > LINE member leaflet: **Download picture** (general, and on each batch) and on the print page gives the
+leaflet as a PNG (A5 landscape, 2100 x 1480) with the same QR, to post on LINE / Facebook or send to a print shop.
+Drawn on the server with Pillow and the Thai font (`models/leaflet_png.py`). No DB change.
+
 ## See the scanned picture (update 146, DB 1.84)
 
 - A scan that cannot be graded now comes back with its picture: the order card shows the reason, a thumbnail and **ดูภาพที่สแกน** (bright background = the raw scan; few / touching grains = the marked picture: green whole, red broken, yellow touching).
