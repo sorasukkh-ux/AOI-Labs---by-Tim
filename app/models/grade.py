@@ -227,15 +227,31 @@ def save_result(dev, body):
         if when > now_utc() + timedelta(minutes=10) or when < now_utc() - timedelta(days=7):
             raise ValidationError("grErrTime")
     photo, mime = _photo(body.get("photo"))
+    from . import shape                                   # update 151: grain shapes, reference samples
+    ref = shape.clean_ref(body.get("reference"))
+    kind = body.get("kind") if body.get("kind") in shape.SAMPLES else None
+    grain_data = shape.parse_grains(body.get("grain_data"))
+    if ref and not grain_data:
+        raise ValidationError("grErrRefGrains")
     order, by_staff = None, None
-    if body.get("order"):
+    if ref:
+        pass                                              # a reference sample (pure seed) is never an order's result
+    elif body.get("order"):
         order = _buy_order(dev["BRANCH_ID"], str(body["order"]))
     elif target_of(dev) and when >= dev["TARGET_DATE"] - timedelta(minutes=1):
         # update 128: the order the staff chose. Update 132: only for a sample graded after it was chosen - a result
         # that waited in an offline grader's queue is not put on whatever order is chosen when it finally arrives
         order = BuySellOrder.find(dev["TARGET_ORD"], dev["BRANCH_ID"])
         by_staff = dev.get("TARGET_USER") if order else None
+    checked, off = ({}, [])
+    if order and grain_data:
+        checked, off = shape.check(dev["BRANCH_ID"], kind or "paddy", order.get("MAT_CODE"), grain_data)
+        marked = shape.mark_photo(photo, grain_data, off) if photo else None
+        if marked:
+            photo, mime = marked, "image/jpeg"
+    values.update(checked)
     doc = dict(values, GRADE_ID="GR%06d" % Counter.next("GRADE"), BRANCH_ID=dev["BRANCH_ID"], GRADER_ID=dev["GRADER_ID"],
+               SAMPLE_KIND=kind, REF_NAME=ref["name"] if ref else None, REF_GROUP=ref["group"] if ref else None,
                SAMPLE_NO=clean_text(body.get("sample"), 30) or None, MAT_CODE=material or (order or {}).get("MAT_CODE"),
                GRAINS=None if grains is None else int(grains), NOTE=clean_text(body.get("note"), 200) or None,
                # update 127: VARIETY (text) in values; update 138: VARIETIES = the whole breakdown
@@ -243,6 +259,8 @@ def save_result(dev, body):
                PHOTO_FLG=bool(photo), ORD_ID=order["ORD_ID"] if order else None, LINK_USER=(by_staff or "device:" + dev["GRADER_ID"]) if order else None,
                LINK_DATE=now_utc() if order else None, TEST_DATE=when, REGIST_DATE=now_utc())
     col(COL).insert_one(dict(doc))
+    if grain_data:
+        shape.save_grains(doc["GRADE_ID"], dev["BRANCH_ID"], kind or "paddy", grain_data)
     if photo:
         col(PHOTO).insert_one({"GRADE_ID": doc["GRADE_ID"], "MIME": mime, "DATA": base64.b64encode(photo).decode("ascii"), "REGIST_DATE": now_utc()})
     if order and doc["MOISTURE_PCT"] is not None:          # update 137: a moisture reading deducts the paddy weight
@@ -328,7 +346,7 @@ def request_scan(branch_id, ord_id, ope_user, grader_id=None):
         raise ValidationError("grScanOffline", grader=dev["GRADER_ID"])
     sample = "paddy" if var.kind_of(order.get("MAT_CODE") or "") == var.PADDY else "white"
     col(DEV).update_one({"GRADER_ID": dev["GRADER_ID"]}, {"$set": {
-        "SCAN_STATE": SCAN_ASKED, "SCAN_ORD": order["ORD_ID"], "SCAN_SAMPLE": sample, "SCAN_USER": ope_user,
+        "SCAN_STATE": SCAN_ASKED, "SCAN_ORD": order["ORD_ID"], "SCAN_REF": None, "SCAN_SAMPLE": sample, "SCAN_USER": ope_user,
         "SCAN_ASKED": now_utc(), "SCAN_START": None, "SCAN_END": None, "SCAN_MSG": None, "SCAN_GRADE": None, "SCAN_PHOTO": False}})
     return dev, order
 
@@ -344,7 +362,55 @@ def take_scan(dev):
                                 {"$set": {"SCAN_STATE": SCAN_BUSY, "SCAN_START": now_utc()}})
     if not taken.modified_count:
         return {"scan": False}
-    return {"scan": True, "order": dev.get("SCAN_ORD"), "sample": dev.get("SCAN_SAMPLE") or "paddy"}
+    out = {"scan": True, "order": dev.get("SCAN_ORD"), "sample": dev.get("SCAN_SAMPLE") or "paddy"}
+    if dev.get("SCAN_REF"):                                # update 151: a reference sample of a known variety
+        out["reference"] = dev["SCAN_REF"]
+    return out
+
+
+def request_ref_scan(branch_id, grader_id, name, group, sample, ope_user):
+    """Update 151: scan a PURE seed sample of one variety as a shape reference (no order). Returns the grader."""
+    from . import shape
+    ref = shape.clean_ref({"name": name, "group": group})
+    if sample not in shape.SAMPLES:
+        raise ValidationError("grErrRef")
+    found = [d for d in devices(branch_id) if d.get("ACTIVE_FLG") is not False and d.get("DEVICE_KEY_HASH")
+             and (not grader_id or d["GRADER_ID"] == grader_id.strip().upper())]
+    if not found:
+        raise ValidationError("grErrNoGrader")
+    dev = next((d for d in found if d["online"]), found[0])
+    if dev.get("SCAN_STATE") == SCAN_BUSY and dev.get("SCAN_START") and now_utc() - dev["SCAN_START"] < timedelta(seconds=SCAN_WAIT_SECONDS):
+        raise ValidationError("grScanBusy", grader=dev["GRADER_ID"])
+    if not is_online(dev):
+        raise ValidationError("grScanOffline", grader=dev["GRADER_ID"])
+    col(DEV).update_one({"GRADER_ID": dev["GRADER_ID"]}, {"$set": {
+        "SCAN_STATE": SCAN_ASKED, "SCAN_ORD": None, "SCAN_REF": ref, "SCAN_SAMPLE": sample, "SCAN_USER": ope_user,
+        "SCAN_ASKED": now_utc(), "SCAN_START": None, "SCAN_END": None, "SCAN_MSG": None, "SCAN_GRADE": None, "SCAN_PHOTO": False}})
+    return dev
+
+
+def ref_scan_states(branch_id):
+    """[{grader, state, msg, grade, name, photo, ts}] of the reference scans asked in the last few minutes."""
+    out = []
+    since = now_utc() - timedelta(minutes=SCAN_SHOW_MINUTES)
+    for d in devices(branch_id):
+        if d.get("SCAN_REF") and not d.get("SCAN_ORD") and d.get("SCAN_ASKED") and d["SCAN_ASKED"] >= since:
+            state = d.get("SCAN_STATE")
+            if state == SCAN_ASKED and now_utc() - d["SCAN_ASKED"] > timedelta(seconds=SCAN_WAIT_SECONDS):
+                state, d["SCAN_MSG"] = SCAN_ERROR, "timeout"
+            out.append({"grader": d["GRADER_ID"], "state": state, "msg": d.get("SCAN_MSG"), "grade": d.get("SCAN_GRADE"),
+                        "name": d["SCAN_REF"]["name"], "photo": bool(d.get("SCAN_PHOTO")) and state == SCAN_ERROR,
+                        "ts": int(d["SCAN_END"].timestamp()) if d.get("SCAN_END") else 0})
+    return out
+
+
+def unref(branch_id, grade_id, ope_user):
+    """Update 151: a reference scan is no longer used (a wrong or mixed sample)."""
+    g = get(grade_id, branch_id)
+    if not g or not g.get("REF_NAME"):
+        raise ValidationError("grErrUnknown")
+    col(COL).update_one({"GRADE_ID": g["GRADE_ID"]}, {"$set": dict(REF_NAME=None, REF_GROUP=None, REF_OFF_NAME=g["REF_NAME"],
+                                                                    **audit_update(ope_user))})
 
 
 def report_scan(dev, body):
@@ -518,8 +584,14 @@ def attach(branch_id, grade_id, ord_id, ope_user):
         raise ValidationError("grErrUnknown")
     if g.get("ORD_ID"):
         raise ValidationError("grErrLinked", id=g["ORD_ID"])
+    if g.get("REF_NAME"):
+        raise ValidationError("grErrIsRef")
     order = _buy_order(branch_id, ord_id)
     values = {"ORD_ID": order["ORD_ID"], "LINK_USER": ope_user, "LINK_DATE": now_utc()}
+    from . import shape                                    # update 151: the shape check against the order's variety
+    grains = shape.grains_of(g["GRADE_ID"])
+    if grains:
+        values.update(shape.check(branch_id, g.get("SAMPLE_KIND") or "paddy", order.get("MAT_CODE"), grains)[0])
     if not g.get("MAT_CODE"):
         values["MAT_CODE"] = order.get("MAT_CODE")
     col(COL).update_one({"GRADE_ID": g["GRADE_ID"]}, {"$set": values})
@@ -577,6 +649,11 @@ def report_rows(g, lang=None):
             continue
         if g.get(field) is not None:
             rows.append((tr(key), "%s%s" % (g[field], unit)))
+        if field == "PURITY_PCT" and g.get("SHAPE_MATCH") is not None:   # update 151: an estimate from grain shape
+            rows.append((tr("grShapeMatch"), "~%s%%" % g["SHAPE_MATCH"]))
+            rows.append((tr("grShapeOff"), str(g.get("SHAPE_OFF") or 0)))
+            if g.get("SHAPE_CLOSEST"):
+                rows.append((tr("grShapeClosest"), "%s ~%s%%" % (g["SHAPE_CLOSEST"], g.get("SHAPE_CLOSEST_PCT"))))
     return rows
 
 

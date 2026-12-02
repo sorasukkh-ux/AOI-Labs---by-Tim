@@ -6707,3 +6707,128 @@ class Update149(Base):
         self.assertIn("REFUSED", aoi_grader.link_text({"ok": False, "http": 401}, cfg))
         self.assertIn("NOT REACHABLE", aoi_grader.link_text({"ok": False, "offline": True, "error": "x"}, cfg))
         self.assertIn("accepted", aoi_grader.link_text({"ok": True, "scan": False}, cfg))
+
+
+class Update150(Update126):
+    """The grading slip prints on the server printer, with the scan picture."""
+
+    def test_api_and_screens(self):
+        pass
+
+    def test_keep_with_buying_order(self):
+        pass
+
+    def test_grade_slip_print(self):
+        import tempfile
+        sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
+        import grader_sim
+        key = self.key()
+        body = grader_sim.make_sample("PADDY_HM", quality=0.9, rng=__import__("random").Random(7))
+        gid = self.post_result(key, dict(body, sample="S-1", note="62 touching grains not measured")).get_json()["id"]
+        self.login("admin")
+        self.client.get("/lang/en")
+        dev = os.path.join(tempfile.mkdtemp(), "lp0")
+        self.post("/admin/printers/", {"action": "save", "NAME": "Epson", "KIND": "receipt", "LANGUAGE": "ESCPOS", "CONN": "USB",
+                                       "DEVICE": dev, "PORT": "9100", "DPI": "203", "WIDTH_MM": "80", "DEFAULT_FLG": "1", "ACTIVE_FLG": "1"}, "/admin/printers/")
+        open(dev, "wb").close()
+        res = self.post("/print", {"doc": "grade", "ref": gid}).get_json()
+        self.assertEqual((res["ok"], res["status"]), (True, "P"), res)
+        with self.app.test_request_context():
+            from app.models import printing
+            img, _ = printing.render("grade", gid, 576)
+            img.save(os.environ.get("AOI_SLIP_PNG") or os.devnull, "PNG")
+            self.assertGreater(img.height, 1100)                     # the scan picture is on the slip
+
+
+class Update151(Update126):
+    """Variety reference samples (pure seed scans) and the grain shape check of order results."""
+
+    def test_api_and_screens(self):
+        pass
+
+    def test_keep_with_buying_order(self):
+        pass
+
+    @staticmethod
+    def grains(n, length, width, sat=90, val=150, seed=1):
+        import random
+        rng = random.Random(seed)
+        return [[round(rng.random(), 4), round(rng.random(), 4), round(rng.gauss(length, 0.25), 2), round(rng.gauss(width, 0.08), 2),
+                 20, int(rng.gauss(sat, 4)), int(rng.gauss(val, 4))] for _ in range(n)]
+
+    def test_reference_and_shape_check(self):
+        import io as _io
+        from PIL import Image
+        key = self.key()
+        h = {"X-Device-Key": key}
+        self.client.get("/api/v1/graders/F2-GRADER/command", headers=h)            # online
+        self.login("admin")
+        self.client.get("/lang/en")
+        ord_id = self.buy_order()
+        with self.app.app_context():
+            from app.models.buysell_order import BuySellOrder
+            from app.models import variety as var
+            group = var.variety_of(BuySellOrder.find(ord_id)["MAT_CODE"])
+        other = "GL" if group != "GL" else "HM"
+        page = self.text("/service/buysell/grades?branch=factory2")
+        self.assertIn('id="gr-refs"', page)
+        self.assertIn("No reference samples yet", page)
+        # a reference scan: asked in AOI, the grader is told, the result is kept as a reference (never on an order)
+        self.post("/service/buysell/grades", {"action": "target", "ORD_ID": ord_id})       # a chosen order must not take it
+        self.post("/service/buysell/grades", {"action": "refscan", "REF_NAME": "Mine 1", "REF_GROUP": group, "REF_SAMPLE": "paddy"})
+        cmd = self.client.get("/api/v1/graders/F2-GRADER/command", headers=h).get_json()
+        self.assertEqual((cmd["scan"], cmd["reference"]), (True, {"name": "Mine 1", "group": group}))
+        self.assertEqual(self.post_result(key, {"whole": 95, "reference": cmd["reference"]}).status_code, 422)   # needs grains
+        r = self.post_result(key, {"whole": 95, "grains": 150, "kind": "paddy", "reference": cmd["reference"],
+                                   "grain_data": self.grains(150, 10.5, 2.6)})
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+        ref1 = [g for g in self.db("AOITS_GRADE") if g["GRADE_ID"] == r.get_json()["id"]][0]
+        self.assertEqual((ref1["REF_NAME"], ref1["REF_GROUP"], ref1["ORD_ID"]), ("Mine 1", group, None))
+        self.assertIn("Kept as a reference", self.text("/service/buysell/grades?branch=factory2"))
+        r2 = self.post_result(key, {"whole": 95, "kind": "paddy", "reference": {"name": "Sticky", "group": other},
+                                    "grain_data": self.grains(150, 8.4, 3.3, sat=40, val=200, seed=2)})
+        self.assertEqual(r2.status_code, 200)
+        # an order's scan: 120 grains like Mine 1, 30 like Sticky -> ~80% match, 30 off-shape, circled on the photo
+        buf = _io.BytesIO()
+        Image.new("RGB", (400, 300), (20, 20, 20)).save(buf, "JPEG")
+        data = self.grains(120, 10.5, 2.6, seed=3) + self.grains(30, 8.4, 3.3, sat=40, val=200, seed=4)
+        r3 = self.post_result(key, {"whole": 90, "kind": "paddy", "order": ord_id, "grain_data": data,
+                                    "photo": base64.b64encode(buf.getvalue()).decode()})
+        self.assertEqual(r3.status_code, 200, r3.get_data(as_text=True))
+        g = [x for x in self.db("AOITS_GRADE") if x["GRADE_ID"] == r3.get_json()["id"]][0]
+        self.assertEqual(g["ORD_ID"], ord_id)
+        self.assertGreaterEqual(g["SHAPE_MATCH"], 75)
+        self.assertLessEqual(g["SHAPE_MATCH"], 82)
+        self.assertGreaterEqual(g["SHAPE_OFF"], 28)
+        self.assertEqual(g["SHAPE_CLOSEST"], "Mine 1")
+        self.assertEqual(len(self.db("AOITS_GRADEGRAIN")), 3)
+        report = self.text("/service/buysell/grades/%s/report" % g["GRADE_ID"])
+        self.assertIn("Shape matches declared variety (est.)", report)
+        self.assertIn("Off-shape grains", report)
+        self.assertIn("data-grade-shape", self.text("/service/buysell/?q=" + ord_id))
+        # a reference cannot be attached to an order; removing it
+        self.post("/service/buysell/grades", {"action": "attach", "GRADE_ID": ref1["GRADE_ID"], "ORD_ID": ord_id})
+        self.assertIsNone([x for x in self.db("AOITS_GRADE") if x["GRADE_ID"] == ref1["GRADE_ID"]][0]["ORD_ID"])
+        self.post("/service/buysell/grades", {"action": "unref", "GRADE_ID": ref1["GRADE_ID"]})
+        self.assertIsNone([x for x in self.db("AOITS_GRADE") if x["GRADE_ID"] == ref1["GRADE_ID"]][0]["REF_NAME"])
+        # without a reference of the order's group: nothing claimed
+        r4 = self.post_result(key, {"whole": 90, "kind": "paddy", "order": ord_id, "grain_data": data})
+        g4 = [x for x in self.db("AOITS_GRADE") if x["GRADE_ID"] == r4.get_json()["id"]][0]
+        self.assertEqual((g4.get("SHAPE_MATCH"), g4.get("SHAPE_NOTE")), (None, "noref"))
+
+    def test_grader_sends_grains(self):
+        try:
+            import cv2
+            import numpy as np
+        except ImportError:
+            self.skipTest("OpenCV not installed")
+        sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
+        import aoi_grader
+        img = np.zeros((1500, 2000, 3), np.uint8)
+        for k in range(60):
+            cv2.ellipse(img, (100 + (k % 10) * 180, 120 + (k // 10) * 220), (55, 15), 30.0, 0, 360, (200, 210, 220), -1)
+        values, _m = aoi_grader.analyse(img, dict(aoi_grader.DEFAULTS), "paddy")
+        self.assertEqual(len(values["grain_data"]), 60)
+        g = values["grain_data"][0]
+        self.assertEqual(len(g), 7)
+        self.assertTrue(0 <= g[0] <= 1 and 0 <= g[1] <= 1 and g[2] > g[3])

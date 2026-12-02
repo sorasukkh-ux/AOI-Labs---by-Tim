@@ -73,7 +73,48 @@
   </form>
 </div>{% endif %}
 
-<div class="card mt14" id="gr-results"{% if waiting %} data-live data-live-refresh="5"{% endif %}>
+{# update 151: reference samples - pure seed of known varieties, the shapes a scan is checked against #}
+{% set ref_pending = ref_states|selectattr('state', 'in', ['R', 'S'])|list %}
+<div class="card mt14" id="gr-refs">
+  <p class="card-title sub">&#127806; {{ t('grRefTitle') }}</p>
+  <p class="cap-note tight">{{ t('grRefDesc', n=min_ref) }}</p>
+  {% if can_edit %}<form method="post" class="gr-ref-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="gr-manual-grid">
+      <div class="field-row"><label class="field-label" for="grr-name">{{ t('grRefName') }}</label>
+        <input type="text" id="grr-name" name="REF_NAME" maxlength="40" required list="grr-names" placeholder="{{ t('grRefNamePh') }}">
+        <datalist id="grr-names">{% for r in refs %}<option value="{{ r.name }}">{% endfor %}</datalist></div>
+      <div class="field-row"><label class="field-label" for="grr-group">{{ t('grRefGroup') }}</label>
+        <select id="grr-group" name="REF_GROUP">{% for v in ('HM', 'WH', 'GL') %}<option value="{{ v }}">{{ t({'HM': 'varJasmine', 'WH': 'varWhite', 'GL': 'varGlutinous'}[v]) }}</option>{% endfor %}</select></div>
+      <div class="field-row"><label class="field-label" for="grr-sample">{{ t('grRefSample') }}</label>
+        <select id="grr-sample" name="REF_SAMPLE"><option value="paddy">{{ t('grRefPaddy') }}</option><option value="white">{{ t('grRefWhite') }}</option></select></div>
+      {% set usable = devices|selectattr('DEVICE_KEY_HASH')|list %}
+      {% if usable|length > 1 %}<div class="field-row"><label class="field-label" for="grr-dev">{{ t('grDevices') }}</label>
+        <select id="grr-dev" name="GRADER_ID">{% for d in usable %}<option value="{{ d.GRADER_ID }}">{{ d.GRADER_ID }}{% if not d.online %} ({{ t('grOffline') }}){% endif %}</option>{% endfor %}</select></div>{% endif %}
+    </div>
+    <button class="action primary" type="submit" name="action" value="refscan">&#128247; {{ t('grRefScan') }}</button>
+  </form>{% endif %}
+  <div id="gr-ref-state" data-live>{% for st in ref_states %}
+    <p class="gr-ref-state st-{{ st.state }}">{{ st.grader }} &middot; {{ st.name }}:
+      {% if st.state == 'R' %}&#8987; {{ t('grScanStateR', grader=st.grader) }}{% elif st.state == 'S' %}&#128247; {{ t('grScanStateS', grader=st.grader) }}{% elif st.state == 'D' %}&#9989; {{ t('grRefDone', id=st.grade) }}{% else %}&#9888; {{ st.msg }}{% if st.photo %} &middot; <a href="{{ url_for('service_buysell.scan_photo', grader_id=st.grader) }}?t={{ st.ts }}" target="_blank" rel="noopener">{{ t('grScanSeePhoto') }}</a>{% endif %}{% endif %}</p>
+  {% endfor %}</div>
+  <div id="gr-ref-table" data-live>{% if refs %}
+  <div class="table-wrap"><table class="data-table gr-ref-table">
+    <thead><tr><th>{{ t('grRefName') }}</th><th>{{ t('grRefGroup') }}</th><th>{{ t('grRefSample') }}</th><th>{{ t('grRefScans') }}</th><th>{{ t('grGrains') }}</th><th>{{ t('grAvgLen') }}</th><th>{{ t('grAvgWid') }}</th><th>L/W</th></tr></thead>
+    <tbody>{% for r in refs %}<tr>
+      <td><b>{{ r.name }}</b>{% if not r.ready %}<br><small class="hint">{{ t('grRefNeedMore', n=min_ref) }}</small>{% endif %}</td>
+      <td>{{ t({'HM': 'varJasmine', 'WH': 'varWhite', 'GL': 'varGlutinous'}.get(r.group, 'varWhite')) }}</td>
+      <td>{{ t('grRefPaddy') if r.sample == 'paddy' else t('grRefWhite') }}</td>
+      <td><details class="gr-ref-scans"><summary>{{ r.scans }}</summary>{% for gid in r.ids %}
+        <form method="post" class="gr-ref-del"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="GRADE_ID" value="{{ gid }}">
+          <a href="{{ url_for('service_buysell.grade_report', grade_id=gid) }}" data-popup>{{ gid }}</a>
+          {% if can_edit %}<button class="action small" type="submit" name="action" value="unref" data-confirm="{{ t('grRefRemoveAsk', id=gid) }}">{{ t('grRefRemove') }}</button>{% endif %}</form>{% endfor %}</details></td>
+      <td>{{ r.grains }}</td>
+      <td>{{ '%.2f'|format(r.stats.L[0]) if r.stats else '-' }}</td><td>{{ '%.2f'|format(r.stats.W[0]) if r.stats else '-' }}</td><td>{{ '%.2f'|format(r.stats.R[0]) if r.stats else '-' }}</td>
+    </tr>{% endfor %}</tbody></table></div>
+  {% else %}<p class="hint">{{ t('grRefNone') }}</p>{% endif %}</div>
+</div>
+
+<div class="card mt14" id="gr-results"{% if waiting or ref_pending %} data-live data-live-refresh="5"{% endif %}>
   <p class="card-title sub">{{ t('grResults') }}</p>
   {# update 128: how a result finds its order - the staff choose the order first, the grader's next result goes to it #}
   <ol class="gr-steps"><li>{{ t('grStep1') }}</li><li>{{ t('grStep2') }}</li><li>{{ t('grStep3') }}</li></ol>

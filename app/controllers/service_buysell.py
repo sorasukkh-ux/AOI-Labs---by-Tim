@@ -180,6 +180,18 @@ def grades():
                 if request.form.get("back") == "list":
                     return _back_to_list()
                 return redirect(url_for("service_buysell.grades", _anchor="gr-results"))
+            elif action in ("refscan", "unref"):                  # update 151: reference samples of known varieties
+                if not can(MENU, "edit"):
+                    abort(403)
+                if action == "refscan":
+                    dev = grade.request_ref_scan(branch, request.form.get("GRADER_ID"), request.form.get("REF_NAME"),
+                                                 request.form.get("REF_GROUP"), request.form.get("REF_SAMPLE") or "paddy",
+                                                 current_user()["USER_ID"])
+                    flash_ok("grRefAsked", grader=dev["GRADER_ID"], name=request.form.get("REF_NAME"))
+                else:
+                    grade.unref(branch, request.form.get("GRADE_ID"), current_user()["USER_ID"])
+                    flash_ok("grRefRemoved")
+                return redirect(url_for("service_buysell.grades", _anchor="gr-refs"))
             elif action in ("attach", "detach", "target", "untarget", "scan"):
                 if not can(MENU, "edit"):
                     abort(403)
@@ -220,7 +232,9 @@ def grades():
         if code not in names:
             names[code] = (Customer.find(code) or {}).get("CUST_NAME", code) if code else ""
         o["cust_name"] = names[code]
+    from ..models import shape
     return render_template("service/grades.html", rows=rows, devices=grade.devices(branch), summary=grade.summary(branch),
+                           refs=shape.references(branch), ref_states=grade.ref_scan_states(branch), min_ref=shape.MIN_REF_GRAINS,
                            linked=linked, waiting=grade.waiting(branch), differs=grade.differs,
                            busy={d["GRADER_ID"]: d for d in grade.choosable(branch) if d["busy"]},
                            open_orders=list(orders.values())[:30], new_key=new_key, mat_name=mat_name, fmt_datetime=fmt_datetime,

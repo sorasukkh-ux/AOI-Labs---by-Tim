@@ -218,7 +218,7 @@
     button.disabled = true;
     window.AOIPrint(button.getAttribute("data-doc"), button.getAttribute("data-ref")).then(function (res) {
       button.disabled = false;
-      if (res && res.fallback) browserPrintReceipt();
+      if (res && res.fallback) { printToast("\uD83D\uDDA8 " + (res.message || ""), true); browserPrintReceipt(); }
     });
   });
   // update 62: Send LINE in the receipt pop-up (the pop-up is filled later, so the click is caught on the page)
@@ -250,7 +250,7 @@
     button.disabled = true;
     window.AOIPrint(button.getAttribute("data-doc"), button.getAttribute("data-ref")).then(function (res) {
       button.disabled = false;
-      if (res && res.fallback) window.print();
+      if (res && res.fallback) { printToast("\uD83D\uDDA8 " + (res.message || ""), true); window.print(); }
     });
   });
 

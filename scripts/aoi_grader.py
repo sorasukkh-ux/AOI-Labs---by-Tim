@@ -50,7 +50,7 @@ import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 
-VERSION = "1.1"                    # update 135: sent with every result; the exam in AOI is kept per version - raise it
+VERSION = "1.2"                    # update 135: sent with every result; the exam in AOI is kept per version - raise it
                                    # whenever the counting changes (code or the limits below)
 DEFAULTS = {"url": "http://127.0.0.1:5000", "grader": "", "key": "", "dpi": 300, "device": "", "queue": "grader_queue",
             "scans": "grader_scans", "keep_scans_days": 60,   # update 135: the raw scans, for the exam (--exam)
@@ -208,10 +208,10 @@ def analyse(image, cfg, sample="white"):
     contours, _h = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     found = []
     for c in contours:
-        (_cx, _cy), (w, h), _a = cv2.minAreaRect(c)
+        (cx, cy), (w, h), _a = cv2.minAreaRect(c)
         length, width, area = max(w, h) / px, min(w, h) / px, cv2.contourArea(c) / (px * px)
         if length >= cfg["min_len_mm"] and width >= cfg["min_len_mm"] / 3:
-            found.append({"c": c, "len": length, "wid": width, "area": area})
+            found.append({"c": c, "len": length, "wid": width, "area": area, "cx": cx, "cy": cy})
     if len(found) < 20:
         raise ScanRefused("only %d grains found: spread 100-200 grains on the glass" % len(found), _marked(image, found, px))
     typical = float(np.median([g["area"] for g in found]))
@@ -230,13 +230,20 @@ def analyse(image, cfg, sample="white"):
     out = {"grains": len(single) + touching, "whole": round(whole, 1), "broken": round(100 - whole, 1),
            "avg_len": round(float(np.mean([g["len"] for g in single if not g["broken"]])), 2),
            "avg_wid": round(float(np.mean([g["wid"] for g in single])), 2)}
+    hsv = cv2.cvtColor(image, cv2.COLOR_BGR2HSV)
+    img_h, img_w = gray.shape
+    for g in single:                                         # update 151: colour of every grain (its own pixels only)
+        x, y, w, h = cv2.boundingRect(g["c"])
+        one = np.zeros((h, w), np.uint8)
+        cv2.drawContours(one, [g["c"] - np.array([x, y])], -1, 255, -1)
+        g["hsv"] = hsv[y:y + h, x:x + w][one > 0]
+    # update 151: every separate grain for AOI's shape check against variety references (and later a variety model)
+    out_grains = [[round(g["cx"] / img_w, 4), round(g["cy"] / img_h, 4), round(g["len"], 2), round(g["wid"], 2)] +
+                  [int(np.median(g["hsv"][:, k])) if len(g["hsv"]) else 0 for k in range(3)] for g in single][:3000]
     if sample == "white":                                    # chalky and yellow grains show on milled rice only
-        hsv = cv2.cvtColor(image, cv2.COLOR_BGR2HSV)
         chalky = yellow = 0.0
         for g in single:
-            one = np.zeros(gray.shape, np.uint8)
-            cv2.drawContours(one, [g["c"]], -1, 255, -1)
-            h, s, v = (hsv[:, :, k][one > 0] for k in range(3))
+            h, s, v = (g["hsv"][:, k] for k in range(3))
             g["chalky"] = float(np.mean((v >= cfg["chalk_v"]) & (s <= cfg["chalk_s"]))) >= cfg["chalk_share"]
             g["yellow"] = not g["chalky"] and float(np.median(s)) >= cfg["yellow_s"] and 12 <= float(np.median(h)) <= 38
             chalky += g["area"] if g["chalky"] else 0
@@ -244,6 +251,7 @@ def analyse(image, cfg, sample="white"):
         out.update(chalky=round(100.0 * chalky / area_all, 1), yellow=round(100.0 * yellow / area_all, 1))
     marked = _marked(image, found, px)                       # green = whole, red = broken, yellow = touching (not measured)
     out["_touching"] = touching
+    out["grain_data"] = out_grains
     return out, marked
 
 
@@ -260,7 +268,8 @@ def photo_b64(marked):
     return None
 
 
-def grade(cfg, image, sample, number, moisture=None, paddy_g=None, milled_g=None, material=None, send=call, say=print, order=None):
+def grade(cfg, image, sample, number, moisture=None, paddy_g=None, milled_g=None, material=None, send=call, say=print, order=None,
+          reference=None):
     """Grades one picture, puts the result in the queue and tries to send it. Returns the values."""
     values, marked = analyse(image, cfg, sample)
     touching = values.pop("_touching")
@@ -268,6 +277,7 @@ def grade(cfg, image, sample, number, moisture=None, paddy_g=None, milled_g=None
                 time=datetime.now(timezone.utc).isoformat(timespec="seconds"),
                 note={"paddy": "paddy in the husk", "brown": "brown rice", "white": "milled rice"}[sample] +
                      (", %d touching grains not measured" % touching if touching else ""))
+    body["kind"] = sample
     if moisture is not None:
         body["moisture"] = moisture
     if paddy_g and milled_g and sample != "paddy":           # test-milled sample: head rice of the paddy
@@ -276,7 +286,11 @@ def grade(cfg, image, sample, number, moisture=None, paddy_g=None, milled_g=None
     if photo:
         body["photo"] = photo
     keep_scan(cfg, image, body["sample"], {"sample": sample, "paddy_g": paddy_g, "milled_g": milled_g})
-    info = {"ok": True, "target": order} if order else send(cfg, "/orders", None, 6)   # the order chosen in AOI
+    if reference:                                            # update 151: pure seed of a known variety, no order
+        body["reference"] = reference
+        info = {}
+    else:
+        info = {"ok": True, "target": order} if order else send(cfg, "/orders", None, 6)   # the order chosen in AOI
     if info.get("ok") and info.get("target"):
         body["order"] = info["target"]
     elif material:
@@ -284,7 +298,8 @@ def grade(cfg, image, sample, number, moisture=None, paddy_g=None, milled_g=None
     say("  %d grains, whole %.1f%%, broken %.1f%%, length %.2f mm%s%s" % (
         body["grains"], body["whole"], body["broken"], body["avg_len"],
         ", head rice %.1f%%" % body["head_rice"] if "head_rice" in body else "",
-        "  -> order %s" % body["order"] if body.get("order") else "  -> no order chosen in AOI (or offline): not attached"))
+        "  -> order %s" % body["order"] if body.get("order") else
+        "  -> reference %s" % reference["name"] if reference else "  -> no order chosen in AOI (or offline): not attached"))
     enqueue(cfg, body)
     flush(cfg, send, say)
     return body
@@ -308,13 +323,14 @@ def serve(cfg, scan_fn=None, say=print, once=False, poll=1.5):
             last_link = link
         if info.get("scan"):
             number += 1
-            say("Scan for order %s (%s)" % (info.get("order"), info.get("sample")))
+            say("Scan for %s (%s)" % ("reference " + info["reference"]["name"] if info.get("reference") else
+                                      "order %s" % info.get("order"), info.get("sample")))
             try:
                 image = cv2.imdecode(np.frombuffer(scan_fn(), np.uint8), cv2.IMREAD_COLOR)
                 if image is None:
                     raise ValueError("the scanner sent no picture")
                 grade(cfg, image, info.get("sample") or "paddy", number, order=info.get("order"), say=say,
-                      send=lambda *a, **k: call(*a, **k))
+                      send=lambda *a, **k: call(*a, **k), reference=info.get("reference"))
             except (ValueError, RuntimeError, subprocess.TimeoutExpired, FileNotFoundError, OSError) as error:
                 say("  Not graded: %s" % error)
                 report = {"state": "error", "message": str(error)[:200]}

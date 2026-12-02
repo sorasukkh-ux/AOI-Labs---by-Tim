@@ -13,6 +13,7 @@ port 9100 (a network printer later). Retry 3 times 10 s apart, then Failed; Repr
 The AOI service user needs write access to the USB device: sudo usermod -aG lp <user> (then restart AOI).
 """
 import base64
+import io
 import glob
 import os
 import re
@@ -214,6 +215,21 @@ class Sheet:
         self.img.paste(im, ((self.w - width_px) // 2, self.y))
         self.y += h + 6
 
+    def picture(self, data, invert=False, max_h=900):
+        """Update 150: a photo (bytes) dithered to black and white across the paper; invert for a dark background."""
+        from PIL import Image, ImageOps
+        im = Image.open(io.BytesIO(data)).convert("L")
+        if invert:
+            im = ImageOps.invert(im)
+        im = ImageOps.autocontrast(im, cutoff=1)
+        w = self.w - 2 * self.pad
+        h = int(im.height * w / im.width)
+        if h > max_h:
+            w, h = int(w * max_h / h), max_h
+        im = im.resize((w, h)).convert("1").convert("L")
+        self.img.paste(im, ((self.w - w) // 2, self.y))
+        self.y += h + 6
+
     def space(self, px=10):
         self.y += px
 
@@ -339,6 +355,15 @@ def render(doc, ref, width_px=576):
         for label, value in grade.report_rows(g):
             s.row(label, value, 24, label == t("grHead"))
         s.rule()
+        pic = grade.photo(g["GRADE_ID"], g["BRANCH_ID"]) if g.get("PHOTO_FLG") else None
+        if pic:                                              # update 150: the scan on the slip (grains dark on white)
+            try:
+                s.picture(pic[0], invert=True)
+                s.rule()
+            except Exception:
+                pass
+        if g.get("NOTE"):
+            s.text(g["NOTE"], 18)
         s.text(t("grReportNote"), 18)
         return s.image(), g["GRADE_ID"]
     raise ValidationError("prErrDoc")

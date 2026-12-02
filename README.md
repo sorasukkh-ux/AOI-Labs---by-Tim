@@ -340,6 +340,21 @@ are kept in `AOITS_SYSLOG` (14 days), the checks in `AOITS_HEALTH` (7 days).
 customer's LINE when "Also send to the customer's LINE" is ticked (shown for customers linked to LINE); "Send to LINE
 only" sends without printing. The same public https address is needed as for the queue QR (update 47).
 
+## Variety shape check with reference samples (update 151, DB 1.85)
+
+Rice Quality Grading > **Variety reference samples**: scan PURE seed of each variety you buy (name, group jasmine /
+white / glutinous, paddy or milled; 10-20 scans of 100-200 grains). From then on every order scan reports an
+**estimate**: % of grains whose shape (length, width, length/width, colour) fits the declared variety group, the
+off-shape grains (circled red on the photo) and the closest reference. It is not a variety test: KDML105 and RD15 look
+the same. The grader (program 1.2) sends every grain to AOI (AOITS_GRADEGRAIN) - also the training data for a variety
+model later. After installing: `sudo systemctl restart aoi-grader`.
+
+## Grading slip on the receipt printer, with the scan (update 150, DB 1.84)
+
+Print on the grading result prints on the branch's printer (80 mm) with the scan picture (inverted: grains dark on
+white, dithered) and the grader's note. When the server cannot print, the screen now says why before the browser
+print opens. No DB change.
+
 ## Grader: refused key no longer silent (update 149, DB 1.84)
 
 The grader service logs one line whenever its link to AOI changes: "AOI REFUSED the key (401)" (New key + --init),

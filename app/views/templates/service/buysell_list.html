@@ -99,6 +99,7 @@
       {% if g.BROKEN_PCT is not none %}&middot; {{ t('grBroken') }} {{ g.BROKEN_PCT }}%{% endif %}
       {% if g.MOISTURE_PCT is not none %}&middot; {{ t('grMoisture') }} {{ g.MOISTURE_PCT }}%{% endif %}
       {% if g.CHALKY_PCT is not none %}&middot; {{ t('grChalky') }} {{ g.CHALKY_PCT }}%{% endif %}
+      {% if g.SHAPE_MATCH is not none %}&middot; <span data-grade-shape>{{ t('grShapeMatch') }} ~{{ g.SHAPE_MATCH }}%{% if g.SHAPE_OFF %} ({{ t('grShapeOff') }} {{ g.SHAPE_OFF }}){% endif %}</span>{% elif g.SHAPE_NOTE == 'noref' %}&middot; <span class="gr-shape-note">{{ t('grShapeNoRef') }}</span>{% endif %}
       {% if g.PHOTO_FLG %}&middot; <a href="{{ url_for('service_buysell.grade_photo', grade_id=g.GRADE_ID) }}" target="_blank" rel="noopener">{{ t('grPhoto') }}</a>{% endif %}
       &middot; <a href="{{ url_for('service_buysell.grade_report', grade_id=g.GRADE_ID) }}" data-popup data-grade-report-link>&#128424; {{ t('grReportBtn') }}</a>
       {% if grade_differs(g, order) %}<span class="gr-diff" data-grade-diff>&#9888; {{ t('grDiffFull', sample=mat_name(g.MAT_CODE), order=material) }}</span>{% endif %}
