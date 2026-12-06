@@ -2915,5 +2915,8 @@
  "grErrGrains": "Grain data is not valid",
  "grErrRef": "Reference sample data is not valid (name / group)",
  "grErrRefGrains": "A reference needs the grain data (grader program 1.2 or later)",
- "grErrIsRef": "This result is a reference sample: it cannot go on an order"
+ "grErrIsRef": "This result is a reference sample: it cannot go on an order",
+ "tvcCombo": "Prices + milling queue on one screen",
+ "tvcComboRotate": "Take turns, full size every 30 s",
+ "tvcComboNote": "Open this link on the TV and press full screen once. Split shows each board at half size; take turns shows each full size (change the time with &seconds=10-300 at the end of the link)."
 }

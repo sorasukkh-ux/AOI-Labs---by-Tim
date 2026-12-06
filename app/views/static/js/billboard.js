@@ -397,6 +397,7 @@
   var fullBtn = document.getElementById("tvb-full"), idle = null, de = document.documentElement;
   function isFull() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
   function toggleFull() {
+    if (window.self !== window.top && window.top.AOICombo) { window.top.AOICombo.toggle(); return; }   // update 155: inside the combined screen
     try {
       if (isFull()) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); }
       else if (de.requestFullscreen) { de.requestFullscreen(); } else if (de.webkitRequestFullscreen) { de.webkitRequestFullscreen(); }
@@ -408,7 +409,7 @@
     idle = setTimeout(function () { document.body.className = document.body.className.replace(/\s*awake\b/g, ""); }, 4000);
   }
   if (fullBtn) {
-    if (!(de.requestFullscreen || de.webkitRequestFullscreen)) fullBtn.style.display = "none";
+    if (!(de.requestFullscreen || de.webkitRequestFullscreen) || window.self !== window.top) fullBtn.style.display = "none";
     fullBtn.onclick = function (e) { e.stopPropagation(); toggleFull(); };
   }
   function fullLabel() { if (fullBtn) fullBtn.lastChild.textContent = fullBtn.getAttribute(isFull() ? "data-off" : "data-on"); }

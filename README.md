@@ -340,6 +340,32 @@ are kept in `AOITS_SYSLOG` (14 days), the checks in `AOITS_HEALTH` (7 days).
 customer's LINE when "Also send to the customer's LINE" is ticked (shown for customers linked to LINE); "Send to LINE
 only" sends without printing. The same public https address is needed as for the queue QR (update 47).
 
+## Prices + milling queue on one TV (update 155, DB 1.85)
+
+`/tv/<branch>/combo?key=<TV key>` (link on Milling Maintenance > TV display): the price billboard and the milling
+queue in one page, one full-screen button (or double-click / F). Default **split** (side by side, each board at half
+size); `&mode=rotate&seconds=30` shows them in turn at full size (10-300 s). Same display key. No DB change.
+
+## A stuck USB printer no longer freezes printing (update 154, DB 1.85)
+
+A USB printer in error (cover open, paper out, red light) blocked the write for ever: the screen stayed on
+"printing..." and nothing else printed until AOI restarted. AOI now writes without blocking and gives up after 15 s:
+the job fails with "printer not responding - check the printer: paper, cover closed, no red light". No DB change.
+
+## USB printer kept for AOI (update 153, DB 1.85)
+
+On the NUC, Ubuntu's CUPS took the Epson (Driver=usbfs) and printed PostScript junk, and the printer came back as
+lp1 instead of lp0. `bash start.sh install-service` now: masks cups / cups-browsed / ipp-usb (AOI prints by itself),
+loads the usblp driver at boot, binds a free Epson printer to it, and adds the udev rule
+`/etc/udev/rules.d/60-aoi-printer.rules` -> fixed name **/dev/aoi-printer** (mode 0666). Set `/dev/aoi-printer` as the
+USB device on Printer Maintenance. When the set device is missing, AOI also tries /dev/aoi-printer, then the only
+/dev/usb/lp*. No DB change.
+
+## Printer test page fixed (update 152, DB 1.85)
+
+Test on Printer Maintenance said "Print failed: -" while the job was still being sent (it goes in a thread). It now
+waits up to 15 s for the real answer: printed, failed with the reason, or still queued. No DB change.
+
 ## Variety shape check with reference samples (update 151, DB 1.85)
 
 Rice Quality Grading > **Variety reference samples**: scan PURE seed of each variety you buy (name, group jasmine /

@@ -80,6 +80,19 @@ if [ "${1:-}" = "install-service" ]; then
   DIR=$(pwd); WHO=$(id -un)
   # update 141: server printing - the AOI user may write to the USB printer (/dev/usb/lp0); a Thai font for the pictures
   sudo usermod -aG lp "$WHO" 2>/dev/null || true
+  # update 153: the Epson is AOI's alone - Ubuntu's CUPS took it over (usbfs) and printed PostScript junk; a fixed
+  # name /dev/aoi-printer (lp0 can come back as lp1) and the USB printer driver loaded at every boot
+  echo 'SUBSYSTEM=="usbmisc", KERNEL=="lp[0-9]*", ATTRS{idVendor}=="04b8", SYMLINK+="aoi-printer", MODE="0666"' | sudo tee /etc/udev/rules.d/60-aoi-printer.rules >/dev/null
+  echo usblp | sudo tee /etc/modules-load.d/aoi-usblp.conf >/dev/null
+  for u in cups.socket cups.path cups cups-browsed ipp-usb; do sudo systemctl stop "$u" 2>/dev/null || true; done
+  sudo systemctl mask cups cups.socket cups.path cups-browsed ipp-usb >/dev/null 2>&1 || true
+  sudo modprobe usblp 2>/dev/null || true
+  sudo udevadm control --reload-rules 2>/dev/null || true
+  for i in /sys/bus/usb/devices/*:1.0; do       # an Epson printer interface not taken by a driver -> usblp
+    [ "$(cat "$(dirname "$i")/$(basename "$i" | cut -d: -f1)/idVendor" 2>/dev/null)" = "04b8" ] && [ "$(cat "$i/bInterfaceClass" 2>/dev/null)" = "07" ] && \
+      [ ! -e "$i/driver" ] && echo "$(basename "$i")" | sudo tee /sys/bus/usb/drivers/usblp/bind >/dev/null 2>&1 || true
+  done
+  [ -e /dev/aoi-printer ] && echo "== Printer: /dev/aoi-printer -> $(readlink /dev/aoi-printer) (set it as the USB device on Printer Maintenance)"
   if command -v fc-list >/dev/null 2>&1 && [ -z "$(fc-list :lang=th 2>/dev/null | head -1)" ] && command -v apt-get >/dev/null 2>&1; then
     echo "== Installing a Thai font for printing (fonts-thai-tlwg)"; sudo apt-get install -y fonts-thai-tlwg >/dev/null 2>&1 || true
   fi

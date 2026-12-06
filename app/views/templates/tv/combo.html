@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>{{ branch_name }} · AOI</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/tv.css') }}">
+<link rel="icon" href="{{ url_for('static', filename='img/favicon.png') }}">
+</head>
+{# update 155 (Tim): price billboard + milling queue on one TV, one full screen #}
+<body class="combo combo-{{ mode }}">
+<div class="combo-wrap" id="combo" data-mode="{{ mode }}" data-seconds="{{ seconds }}">
+  <iframe class="combo-frame is-on" src="{{ prices_url }}" title="prices" allow="autoplay; fullscreen"></iframe>
+  <iframe class="combo-frame{% if mode == 'split' %} is-on{% endif %}" src="{{ queue_url }}" title="queue" allow="fullscreen"></iframe>
+</div>
+<button type="button" class="combo-full" id="combo-full" data-on="{{ text.tvbFull }}" data-off="{{ text.tvbFullExit }}"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span>{{ text.tvbFull }}</span></button>
+<script src="{{ url_for('static', filename='js/tv_combo.js') }}"></script>
+</body>
+</html>

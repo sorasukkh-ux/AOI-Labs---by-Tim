@@ -119,6 +119,13 @@
         <a class="action" id="bb-open" href="{{ bb_path }}" target="_blank" rel="noopener">{{ t('tvOpen') }} &rarr;</a></div>
       <p class="cap-note tight">{{ t('tvBillboardNote') }}</p>
     </div>
+    <div class="tvb-link">
+      <label class="field-label" for="combo-link">&#128250;&#127915; {{ t('tvcCombo') }}</label>
+      <div class="tvb-row"><input type="text" id="combo-link" class="mono" readonly value="{{ combo_path }}" data-tv-path="{{ combo_path }}">
+        <a class="action" id="combo-open" href="{{ combo_path }}" target="_blank" rel="noopener">{{ t('tvOpen') }} &rarr;</a>
+        <a class="action" id="combo-rotate" href="{{ combo_path }}&amp;mode=rotate&amp;seconds=30" target="_blank" rel="noopener">{{ t('tvcComboRotate') }} &rarr;</a></div>
+      <p class="cap-note tight">{{ t('tvcComboNote') }}</p>
+    </div>
     {% else %}<p class="hint">{{ t('tvNoKey') }}</p>{% endif %}
     {% if editable %}
     <form method="post" class="tvb-key"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

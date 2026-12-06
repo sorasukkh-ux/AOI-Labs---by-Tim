@@ -651,3 +651,15 @@ html:has(body.theme-songkran), body.theme-songkran {
 .theme-songkran .sk-drops i { opacity: .55; }
 .theme-songkran .bb-card .bb-spark { display: none; }
 .theme-songkran .xm-music { background: linear-gradient(90deg, #0284c7, #f97316); border-color: #e0f2fe; }
+
+/* update 155: price billboard + milling queue on one TV */
+body.combo { margin: 0; background: #020617; overflow: hidden; height: 100vh; }
+.combo-wrap { position: fixed; inset: 0; display: grid; }
+.combo-split .combo-wrap { grid-template-columns: 1fr 1fr; gap: 4px; background: #0b1f44; }
+.combo-frame { width: 100%; height: 100%; border: 0; display: block; background: #020617; }
+.combo-rotate .combo-frame { grid-area: 1 / 1; opacity: 0; transition: opacity .8s ease; pointer-events: none; }
+.combo-rotate .combo-frame.is-on { opacity: 1; pointer-events: auto; }
+.combo-full { position: fixed; top: 14px; right: 14px; z-index: 5; display: flex; align-items: center; gap: 10px; padding: 12px 20px;
+  border-radius: 14px; border: 1px solid #38bdf8; background: rgba(8,30,70,.88); color: #e0f2fe; font: 600 18px system-ui, sans-serif;
+  cursor: pointer; opacity: 0; pointer-events: none; transition: opacity .3s; }
+body.combo.awake .combo-full { opacity: 1; pointer-events: auto; }

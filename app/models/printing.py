@@ -100,7 +100,7 @@ def save_printer(branch_id, form, ope_user):
 
 def usb_devices():
     """The USB printer devices the server sees now (to pick one on Printer Maintenance)."""
-    return sorted(glob.glob("/dev/usb/lp*"))
+    return ([STABLE_USB] if os.path.exists(STABLE_USB) else []) + sorted(glob.glob("/dev/usb/lp*"))
 
 
 # ---------- rendering (1-bit picture, Thai as an image) ----------
@@ -417,6 +417,16 @@ def submit(branch_id, doc, ref, user_id, printer_id=None, copies=1, reprint_of=N
     return get(job["JOB_ID"])
 
 
+def wait(job_id, seconds=15):
+    """Update 152: the job once it is printed or failed, or as it stands after `seconds` (still queued)."""
+    end = time.time() + seconds
+    job = get(job_id)
+    while job and job["STATUS"] == QUEUED and time.time() < end:
+        time.sleep(0.3)
+        job = get(job_id)
+    return job
+
+
 def _run(app, job_id):
     with app.app_context():
         try:
@@ -430,16 +440,61 @@ def send_bytes(p, data):
         with socket.create_connection((p["IP"], int(p.get("PORT") or 9100)), timeout=8) as sock:
             sock.sendall(data)
     else:
-        with open(p["DEVICE"], "wb", buffering=0) as f:
-            f.write(data)
+        _write_usb(usb_path(p.get("DEVICE")), data)
+
+
+USB_TIMEOUT = 15                       # update 154: seconds a USB printer may take before the job fails
+
+
+class PrinterTimeout(OSError):
+    pass
+
+
+def _write_usb(path, data, timeout=None):
+    """Update 154: a USB printer in error (cover open, paper out, red light) blocks a plain write for ever - the job
+    stayed 'printing...' and the worker hung. Non-blocking writes with a deadline instead."""
+    import select
+    timeout = USB_TIMEOUT if timeout is None else timeout
+    fd = os.open(path, os.O_WRONLY | os.O_NONBLOCK)
+    try:
+        view, sent, end = memoryview(data), 0, time.time() + timeout
+        while sent < len(data):
+            left = end - time.time()
+            if left <= 0:
+                raise PrinterTimeout("printer not responding after %d s (%d of %d bytes sent)" % (timeout, sent, len(data)))
+            _r, ready, _x = select.select([], [fd], [], min(left, 1.0))
+            if not ready:
+                continue
+            try:
+                sent += os.write(fd, view[sent:sent + 4096])
+            except (BlockingIOError, InterruptedError):
+                time.sleep(0.05)
+    finally:
+        os.close(fd)
+
+
+STABLE_USB = "/dev/aoi-printer"        # update 153: udev symlink made by start.sh install-service (Epson 04b8)
+
+
+def usb_path(device):
+    """The device to write to: the one set, else (it vanished: lp0 became lp1 after a replug) the stable
+    /dev/aoi-printer, else the only /dev/usb/lp* there is. Unchanged when none of these exists (the error says so)."""
+    if device and os.path.exists(device):
+        return device
+    if os.path.exists(STABLE_USB):
+        return STABLE_USB
+    found = glob.glob("/dev/usb/lp*")
+    return found[0] if len(found) == 1 else (device or STABLE_USB)
 
 
 def _reason(error):
     text = str(error)
     if isinstance(error, PermissionError):
-        return "permission denied on %s (sudo usermod -aG lp <AOI user>, then restart AOI)" % getattr(error, "filename", "")
+        return "permission denied on %s (run: bash start.sh install-service)" % getattr(error, "filename", "")
+    if isinstance(error, PrinterTimeout):
+        return "%s - check the printer: paper, cover closed, no red light; switch it off and on" % text
     if isinstance(error, FileNotFoundError):
-        return "device not found: %s (printer off or unplugged?)" % getattr(error, "filename", "")
+        return "device not found: %s (printer off or unplugged? lsusb -t should show Driver=usblp)" % getattr(error, "filename", "")
     return text[:200] or error.__class__.__name__
 
 
@@ -458,6 +513,8 @@ def process(job_id, wait=None):
         except Exception as exc:                            # noqa: BLE001 - every printer error is reported
             error = _reason(exc)
             col(JOBS).update_one({"JOB_ID": job_id}, {"$set": {"ATTEMPTS": attempt, "ERROR": error}})
+            if isinstance(exc, PrinterTimeout):            # a printer in error does not clear itself: no retries
+                break
             if attempt < ATTEMPTS and wait:
                 time.sleep(wait)
             continue

@@ -58,6 +58,27 @@ def prices(branch):
                            data_url=url_for("tv.prices_data", branch=branch, key=request.args.get("key")))
 
 
+COMBO_MODES = ("split", "rotate")
+
+
+@bp.route("/<branch>/combo")
+def combo(branch):
+    """Update 155: the price billboard and the milling queue on one TV - side by side (split) or taking turns full
+    size (rotate, ?seconds=10-300, default 30). One full-screen button for both. Same display key."""
+    if not tv.allowed(branch, request.args.get("key")):
+        return render_template("tv/denied.html"), 403
+    mode = request.args.get("mode") if request.args.get("mode") in COMBO_MODES else "split"
+    try:
+        seconds = min(300, max(10, int(request.args.get("seconds") or 30)))
+    except ValueError:
+        seconds = 30
+    key = request.args.get("key")
+    return render_template("tv/combo.html", mode=mode, seconds=seconds, branch_name=tv.board(branch).get("branch_name", branch),
+                           prices_url=url_for("tv.prices", branch=branch, key=key),
+                           queue_url=url_for("tv.board", branch=branch, key=key),
+                           text={k: t_in("th", k) + " · " + t_in("en", k) for k in ("tvbFull", "tvbFullExit")})
+
+
 @bp.route("/<branch>/prices/data")
 def prices_data(branch):
     _check(branch)

@@ -127,10 +127,11 @@ def maintenance():
     tv_path = url_for("tv.board", branch=branch, key=key) if key else None
     tv_link = (request.url_root.rstrip("/") + tv_path) if key else None
     bb_path = url_for("tv.prices", branch=branch, key=key) if key else None          # update 83: price billboard
+    combo_path = url_for("tv.combo", branch=branch, key=key) if key else None         # update 155: both on one TV
     music_files = bb_music.files(branch)                                            # update 106
     music_urls = {t: url_for("tv.music", branch=branch, theme=t, ext=f["ext"], key=key, v=f["ver"]) for t, f in music_files.items()} if key else {}
     return render_template("admin/milling_maintenance.html", branch=branch, branches=maintainable_branches(), tv_link=tv_link,
-                           tv_path=tv_path, bb_path=bb_path, bb=tv.bb_settings(branch), music_files=music_files, music_urls=music_urls, music_themes=bb_music.THEMES,
+                           tv_path=tv_path, bb_path=bb_path, combo_path=combo_path, bb=tv.bb_settings(branch), music_files=music_files, music_urls=music_urls, music_themes=bb_music.THEMES,
                            music_max_mb=bb_music.MAX_BYTES // (1024 * 1024), fmt_dt=lambda d: to_local(d).strftime("%d/%m/%Y %H:%M") if d else "", bb_prices={c: (Price.get(branch, c) or {}) for c in tv.PRICE_SKUS}, line=line_link.status(), line_events=line_link.recent(8),
                            webhook_path=url_for("line_api.webhook"),
                            values=values or saved, editable=can("AD_MILLTIME", "edit"), preview=_queue_preview(saved))

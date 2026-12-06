@@ -11,6 +11,7 @@ import base64
 import os
 import sys
 import re
+import html
 import unittest
 import uuid
 import io
@@ -6832,3 +6833,86 @@ class Update151(Update126):
         g = values["grain_data"][0]
         self.assertEqual(len(g), 7)
         self.assertTrue(0 <= g[0] <= 1 and 0 <= g[1] <= 1 and g[2] > g[3])
+
+
+class Update152(Base):
+    """Printer test page: the job is sent in a thread, so the page waits for it instead of reporting 'failed: -'."""
+
+    def test_wait(self):
+        with self.app.app_context():
+            from app.models import printing
+            col(printing.JOBS).insert_one({"JOB_ID": "PJ999999", "STATUS": printing.QUEUED, "BRANCH_ID": "factory1"})
+            self.assertEqual(printing.wait("PJ999999", 0)["STATUS"], printing.QUEUED)
+            col(printing.JOBS).update_one({"JOB_ID": "PJ999999"}, {"$set": {"STATUS": printing.PRINTED}})
+            self.assertEqual(printing.wait("PJ999999", 5)["STATUS"], printing.PRINTED)
+        self.login("admin")
+        self.client.get("/lang/en")
+        with mock.patch("app.models.printing.wait", return_value={"JOB_ID": "PJ000001", "STATUS": "Q"}), \
+                mock.patch("app.models.printing.submit", return_value={"JOB_ID": "PJ000001", "STATUS": "Q"}):
+            r = self.post("/admin/printers/", {"action": "test", "PRINTER_ID": "PR001"}, "/admin/printers/")
+        page = self.text("/admin/printers/")
+        self.assertNotIn("Print failed", page)
+
+
+class Update153(Base):
+    """USB printer: the set device, else the stable /dev/aoi-printer, else the only /dev/usb/lp* (lp0 became lp1)."""
+
+    def test_usb_path(self):
+        import tempfile
+        from app.models import printing
+        d = tempfile.mkdtemp()
+        stable = os.path.join(d, "aoi-printer")
+        with mock.patch.object(printing, "STABLE_USB", stable), mock.patch.object(printing.glob, "glob", return_value=[]):
+            self.assertEqual(printing.usb_path("/nonexistent/lp0"), "/nonexistent/lp0")      # the error names it
+            open(stable, "wb").close()
+            self.assertEqual(printing.usb_path("/nonexistent/lp0"), stable)
+            self.assertEqual(printing.usb_path(stable), stable)
+        os.remove(stable)
+        with mock.patch.object(printing, "STABLE_USB", stable), mock.patch.object(printing.glob, "glob", return_value=["/dev/usb/lp1"]):
+            self.assertEqual(printing.usb_path("/nonexistent/lp0"), "/dev/usb/lp1")
+
+
+class Update154(Base):
+    """A USB printer that stops taking data (red light) fails the job after a timeout instead of hanging for ever."""
+
+    def test_usb_timeout(self):
+        import tempfile
+        import time as _time
+        from app.models import printing
+        fifo = os.path.join(tempfile.mkdtemp(), "lp")
+        os.mkfifo(fifo)
+        reader = os.open(fifo, os.O_RDONLY | os.O_NONBLOCK)            # opened, never read: the pipe fills up
+        try:
+            start = _time.time()
+            with self.assertRaises(printing.PrinterTimeout):
+                printing._write_usb(fifo, b"x" * 300000, timeout=1)
+            self.assertLess(_time.time() - start, 5)
+        finally:
+            os.close(reader)
+        out = os.path.join(tempfile.mkdtemp(), "ok")
+        open(out, "wb").close()
+        printing._write_usb(out, b"\x1b@hello", timeout=2)
+        with open(out, "rb") as f:
+            self.assertEqual(f.read(), b"\x1b@hello")
+        self.assertIn("check the printer", printing._reason(printing.PrinterTimeout("printer not responding")))
+
+
+class Update155(Base):
+    """Price billboard + milling queue on one TV (split or taking turns), one full-screen button."""
+
+    def test_combo(self):
+        self.login("admin")
+        self.client.get("/lang/en")
+        self.post("/admin/milling/maintenance", {"branch": "factory2", "action": "tvkey"}, "/admin/milling/maintenance?branch=factory2")
+        page = self.text("/admin/milling/maintenance?branch=factory2")
+        path = html.unescape(re.search(r'id="combo-link" class="mono" readonly value="([^"]+)"', page).group(1))
+        self.assertIn("/tv/factory2/combo?key=", path)
+        tv = self.app.test_client()
+        body = tv.get(path).get_data(as_text=True)
+        self.assertIn("combo-split", body)
+        self.assertIn("/tv/factory2/prices?key=", body)
+        self.assertIn("/tv/factory2?key=", body)
+        rot = tv.get(path + "&mode=rotate&seconds=5").get_data(as_text=True)
+        self.assertIn("combo-rotate", rot)
+        self.assertIn('data-seconds="10"', rot)                       # at least 10 s
+        self.assertEqual(tv.get("/tv/factory2/combo?key=wrong").status_code, 403)

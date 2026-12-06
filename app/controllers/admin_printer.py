@@ -31,8 +31,13 @@ def maintenance():
                 flash_ok("prSaved", id=p["PRINTER_ID"])
             elif action == "test":
                 job = printing.submit(branch, "test", "", current_user()["USER_ID"], request.form.get("PRINTER_ID"))
-                (flash_ok if job["STATUS"] == printing.PRINTED else flash_error)(
-                    *(("prTestDone", ) if job["STATUS"] == printing.PRINTED else (ValidationError("prJobFailed", error=job.get("ERROR") or "-"),)))
+                job = printing.wait(job["JOB_ID"], 15)        # update 152: the job is sent in a thread - wait for it
+                if job["STATUS"] == printing.PRINTED:
+                    flash_ok("prTestDone")
+                elif job["STATUS"] == printing.FAILED:
+                    flash_error(ValidationError("prJobFailed", error=job.get("ERROR") or "-"))
+                else:
+                    flash_ok("prQueued", id=job["JOB_ID"])
             elif action == "reprint":
                 job = printing.reprint(branch, request.form.get("JOB_ID"), current_user()["USER_ID"], request.form.get("REASON"))
                 flash_ok("prQueued", id=job["JOB_ID"])
