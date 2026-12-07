@@ -6976,3 +6976,37 @@ class Update156(Base):
             self.assertGreater(img.height, 500)
             self.assertEqual(printing.loc_ids("AOI-LOC-01-002-001, 01002002 01-002-001"), ["01-002-001", "01-002-002"])
             img.save(os.environ.get("AOI_LOC_PNG") or os.devnull, "PNG")
+
+
+class Update157(Base):
+    """Printing with a Thai-only font (Noto Sans Thai): Latin letters and digits come from a Latin font, not boxes."""
+
+    def test_mixed_font(self):
+        from app.models import printing
+        files = printing._font_files()
+        thai = next((files[n] for n in ("Loma", "Garuda", "Sarabun-Regular", "NotoSansThai-Regular") if n in files), None)
+        latin = next((files[n] for n in printing.LATIN_NAMES if n in files), None)
+        if not thai or not latin:
+            self.skipTest("no fonts")
+        self.assertTrue(printing.has_glyphs(latin, "A0-"))
+        self.assertFalse(printing.has_glyphs(latin, "ก"))
+        real = printing._font_file
+
+        def only(names, sample=printing.THAI_SAMPLE + printing.LATIN_SAMPLE):
+            if sample == printing.THAI_SAMPLE + printing.LATIN_SAMPLE:
+                return None                                   # as on the NUC: no font with both
+            return thai if sample == printing.THAI_SAMPLE else latin
+        saved = dict(printing._FONTS)
+        printing._FONTS.clear()
+        try:
+            with mock.patch.object(printing, "_font_file", side_effect=only):
+                f = printing.font(40)
+                self.assertIsInstance(f, printing.MixedFont)
+                self.assertEqual([r[0] is f.thai for r in f.runs("ตำแหน่ง 01-002 LOC")], [True, False])
+                with self.app.test_request_context():
+                    img, label = printing.render("loc", "01-002-001", 576)
+                img.save(os.environ.get("AOI_MIX_PNG") or os.devnull, "PNG")
+        finally:
+            printing._FONTS.clear()
+            printing._FONTS.update(saved)
+        self.assertIs(printing._font_file, real)

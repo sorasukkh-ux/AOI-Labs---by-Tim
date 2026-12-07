@@ -32,10 +32,14 @@ KINDS, CONNS, LANGUAGES = ("receipt", "label"), ("USB", "TCP"), ("ESCPOS",)
 QUEUED, PRINTED, FAILED = "Q", "P", "F"
 ATTEMPTS, RETRY_SECONDS, FRESH_MINUTES = 3, 10, 10
 FONT_DIRS = ("/usr/share/fonts", "/usr/local/share/fonts", os.path.expanduser("~/.local/share/fonts"))
-FONT_NAMES = ("NotoSansThai-Regular", "NotoSansThaiUI-Regular", "Sarabun-Regular", "Garuda", "Loma", "Kinnari", "Norasi",
-              "TlwgTypo", "FreeSerif")
-FONT_BOLD = ("NotoSansThai-Bold", "NotoSansThaiUI-Bold", "Sarabun-Bold", "Garuda-Bold", "Loma-Bold", "Kinnari-Bold",
-             "Norasi-Bold", "TlwgTypo-Bold", "FreeSerifBold")
+# update 157: fonts with Thai AND Latin letters first - Noto Sans Thai has no Latin letters / digits, so on the NUC
+# "01-002-001", "LOCATION", "QR" printed as boxes. A Thai-only font is still used for Thai, with a Latin font for the rest.
+FONT_NAMES = ("Sarabun-Regular", "Loma", "Garuda", "Kinnari", "Norasi", "TlwgTypo", "FreeSerif",
+              "NotoSansThai-Regular", "NotoSansThaiUI-Regular")
+FONT_BOLD = ("Sarabun-Bold", "Loma-Bold", "Garuda-Bold", "Kinnari-Bold", "Norasi-Bold", "TlwgTypo-Bold", "FreeSerifBold",
+             "NotoSansThai-Bold", "NotoSansThaiUI-Bold")
+LATIN_NAMES = ("DejaVuSans", "NotoSans-Regular", "LiberationSans-Regular", "FreeSans", "Ubuntu-R", "Ubuntu-Regular")
+LATIN_BOLD = ("DejaVuSans-Bold", "NotoSans-Bold", "LiberationSans-Bold", "FreeSansBold", "Ubuntu-B", "Ubuntu-Bold")
 
 
 # ---------- printers ----------
@@ -104,15 +108,76 @@ def usb_devices():
 
 
 # ---------- rendering (1-bit picture, Thai as an image) ----------
-def _font_file(names):
-    env = os.environ.get("AOI_PRINT_FONT")
-    if env and os.path.exists(env) and names is FONT_NAMES:
-        return env
+def _font_files():
     files = {}
     for d in FONT_DIRS:
         for path in glob.glob(os.path.join(d, "**", "*.[ot]tf"), recursive=True):
             files.setdefault(os.path.splitext(os.path.basename(path))[0], path)
-    return next((files[n] for n in names if n in files), None)
+    return files
+
+
+def has_glyphs(path, sample):
+    """True when every letter of `sample` has its own glyph in the font (not the 'missing' box)."""
+    from PIL import Image, ImageDraw, ImageFont
+    try:
+        f = ImageFont.truetype(path, 40)
+    except OSError:
+        return False
+
+    def shape(c):
+        im = Image.new("L", (80, 80))
+        ImageDraw.Draw(im).text((10, 10), c, font=f, fill=255)
+        return im.tobytes()
+    missing = shape("\U0010FFFD")
+    return all(shape(c) != missing for c in sample)
+
+
+THAI_SAMPLE, LATIN_SAMPLE = "กข", "A0-"
+
+
+def _font_file(names, sample=THAI_SAMPLE + LATIN_SAMPLE):
+    """The first font of `names` that has the letters of `sample` (default: Thai and Latin)."""
+    env = os.environ.get("AOI_PRINT_FONT")
+    if env and os.path.exists(env) and names is FONT_NAMES:
+        return env
+    files = _font_files()
+    found = [files[n] for n in names if n in files]
+    return next((p for p in found if has_glyphs(p, sample)), None)
+
+
+class MixedFont:
+    """Update 157: a Thai-only font for Thai letters and a Latin font for everything else (no font with both)."""
+
+    def __init__(self, thai, latin):
+        self.thai, self.latin, self.size = thai, latin, thai.size
+
+    def runs(self, text):
+        out = []
+        for ch in text:
+            f = self.thai if "\u0e00" <= ch <= "\u0e7f" or (ch == " " and out and out[-1][0] is self.thai) else self.latin
+            if out and out[-1][0] is f:
+                out[-1][1] += ch
+            else:
+                out.append([f, ch])
+        return out
+
+
+def text_width(draw, text, f):
+    if isinstance(f, MixedFont):
+        return sum(draw.textlength(t, font=ff) for ff, t in f.runs(text))
+    return draw.textlength(text, font=f)
+
+
+def draw_text(draw, xy, text, font, fill=0):
+    """draw.text that also takes a MixedFont."""
+    if not isinstance(font, MixedFont):
+        draw.text(xy, text, font=font, fill=fill)
+        return
+    x, y = xy
+    top = max(font.thai.getmetrics()[0], font.latin.getmetrics()[0])
+    for ff, t in font.runs(text):
+        draw.text((x, y + top - ff.getmetrics()[0]), t, font=ff, fill=fill)       # same baseline
+        x += draw.textlength(t, font=ff)
 
 
 _FONTS = {}
@@ -123,9 +188,15 @@ def font(size, bold=False):
     key = (size, bold)
     if key not in _FONTS:
         path = (_font_file(FONT_BOLD) if bold else None) or _font_file(FONT_NAMES)
-        if not path:
-            raise ValidationError("prErrFont")
-        _FONTS[key] = ImageFont.truetype(path, size)
+        if path:
+            _FONTS[key] = ImageFont.truetype(path, size)
+        else:                                            # no font with both: Thai-only + Latin
+            thai = (_font_file(FONT_BOLD, THAI_SAMPLE) if bold else None) or _font_file(FONT_NAMES, THAI_SAMPLE)
+            latin = (_font_file(LATIN_BOLD, LATIN_SAMPLE) if bold else None) or _font_file(LATIN_NAMES, LATIN_SAMPLE)
+            if not thai:
+                raise ValidationError("prErrFont")
+            _FONTS[key] = MixedFont(ImageFont.truetype(thai, size), ImageFont.truetype(latin, size)) if latin \
+                else ImageFont.truetype(thai, size)
     return _FONTS[key]
 
 
@@ -139,6 +210,8 @@ class Sheet:
         self.draw = ImageDraw.Draw(self.img)
 
     def _size(self, text, f):
+        if isinstance(f, MixedFont):
+            return int(text_width(self.draw, text, f)), int(f.size * 1.2)
         box = self.draw.textbbox((0, 0), text, font=f)
         return box[2] - box[0], box[3]
 
@@ -168,7 +241,7 @@ class Sheet:
         for line in self._wrap(str(text), f, self.w - 2 * self.pad):
             tw, th = self._size(line, f)
             x = {"center": (self.w - tw) // 2, "right": self.w - self.pad - tw}.get(align, self.pad)
-            self.draw.text((x, self.y), line, font=f, fill=0)
+            draw_text(self.draw, (x, self.y), line, f, 0)
             self.y += int(size * 1.35)
         self.y += gap
 
@@ -177,9 +250,9 @@ class Sheet:
         rw = self._size(str(right), f)[0]
         lines = self._wrap(str(left), f, self.w - 2 * self.pad - rw - 16)
         for i, line in enumerate(lines):
-            self.draw.text((self.pad, self.y), line, font=f, fill=0)
+            draw_text(self.draw, (self.pad, self.y), line, f, 0)
             if i == 0:
-                self.draw.text((self.w - self.pad - rw, self.y), str(right), font=f, fill=0)
+                draw_text(self.draw, (self.w - self.pad - rw, self.y), str(right), f, 0)
             self.y += int(size * 1.35)
         self.y += 2
 

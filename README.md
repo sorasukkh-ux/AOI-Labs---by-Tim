@@ -340,6 +340,13 @@ are kept in `AOITS_SYSLOG` (14 days), the checks in `AOITS_HEALTH` (7 days).
 customer's LINE when "Also send to the customer's LINE" is ticked (shown for customers linked to LINE); "Send to LINE
 only" sends without printing. The same public https address is needed as for the queue QR (update 47).
 
+## Latin letters on printouts with a Thai-only font (update 157, DB 1.85)
+
+Noto Sans Thai (on the NUC) has no Latin letters or digits: the location label printed boxes for "01-002-001",
+"LOCATION", "QR". Printing now prefers fonts with Thai and Latin (Sarabun, Loma, Garuda ...); when only a Thai-only font
+is there, Thai is drawn with it and the rest with a Latin font (DejaVu Sans, Noto Sans ...) on the same baseline.
+`bash start.sh install-service` installs fonts-thai-tlwg when no Loma / Garuda / Sarabun font is found. No DB change.
+
 ## Sums in weight fields, scan location QR, location labels (update 156, DB 1.85)
 
 - Weight fields (registered / weighed paddy, inbound quantity, take-home bran / broken rice, Buy / Sell quantities)

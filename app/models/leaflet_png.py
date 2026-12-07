@@ -11,7 +11,7 @@ GREEN, LINE_GREEN, DARK, ORANGE, SOFT, GREY = (22, 101, 52), (6, 199, 85), (15, 
 def render(qr_text, oa=None, leaf_id=None):
     """PNG bytes of the leaflet. qr_text None -> a note to set AOI_LINE_OA_ID instead of the QR."""
     from PIL import Image, ImageDraw
-    from .printing import font
+    from .printing import font, draw_text, text_width
     img = Image.new("RGB", (W, H), (255, 255, 255))
     d = ImageDraw.Draw(img)
     # the coloured edge on the left (green -> amber)
@@ -35,23 +35,23 @@ def render(qr_text, oa=None, leaf_id=None):
         im = im.resize((int(im.width * h / im.height), h))
         img.paste(im, (x, top), im)
         x += im.width + 3 * MM
-    d.text((x, top + 2 * MM), "โรงสี AOI", font=font(64, True), fill=GREEN)
+    draw_text(d, (x, top + 2 * MM), "โรงสี AOI", font=font(64, True), fill=GREEN)
     y = top + 18 * MM
     # headline
-    d.text((left, y), "สมัครสมาชิก", font=font(130, True), fill=DARK)
+    draw_text(d, (left, y), "สมัครสมาชิก", font=font(130, True), fill=DARK)
     y += 150
     big = font(130, True)
     cx = left
     for text, colour in (("ฟรี!", ORANGE), (" ผ่าน ", DARK), ("LINE", LINE_GREEN)):
-        d.text((cx, y), text, font=big, fill=colour)
-        cx += int(d.textlength(text, font=big))
+        draw_text(d, (cx, y), text, font=big, fill=colour)
+        cx += int(text_width(d, text, big))
     y += 175
-    d.text((left, y), "สแกนครั้งเดียว ได้บัตรสมาชิกในมือถือ", font=font(46), fill=SOFT)
+    draw_text(d, (left, y), "สแกนครั้งเดียว ได้บัตรสมาชิกในมือถือ", font=font(46), fill=SOFT)
     y += 85
     for line in ("แจ้งเตือนเมื่อข้าวสีเสร็จ ไม่ต้องรอที่โรงสี", "ราคาข้าวเปลือก ข้าวสาร รำ ปลายข้าว วันนี้",
                  "สะสมแต้ม ลุ้นของขวัญ รับคูปองส่วนลด", "ใบเสร็จและบัตรสมาชิกส่งเข้า LINE"):
         d.ellipse((left, y + 18, left + 26, y + 44), fill=LINE_GREEN)
-        d.text((left + 50, y), line, font=font(42), fill=DARK)
+        draw_text(d, (left + 50, y), line, font=font(42), fill=DARK)
         y += 66
     y += 50
     # the three steps
@@ -62,10 +62,10 @@ def render(qr_text, oa=None, leaf_id=None):
         d.rounded_rectangle((bx, y, bx + bw, y + 210), radius=25, fill=(236, 253, 243), outline=(134, 239, 172), width=3)
         d.ellipse((bx + 18, y + 18, bx + 64, y + 64), fill=LINE_GREEN)
         n = str(i + 1)
-        d.text((bx + 41 - d.textlength(n, font=font(32, True)) / 2, y + 22), n, font=font(32, True), fill=(255, 255, 255))
+        draw_text(d, (bx + 41 - text_width(d, n, font(32, True)) / 2, y + 22), n, font=font(32, True), fill=(255, 255, 255))
         ty = y + 20
         for part in _wrap(d, text, font(40), bw - 95):
-            d.text((bx + 80, ty), part, font=font(40), fill=DARK)
+            draw_text(d, (bx + 80, ty), part, font=font(40), fill=DARK)
             ty += 54
     # right side: the QR
     qx, qy, qs = 1420, 230, 560
@@ -81,31 +81,32 @@ def render(qr_text, oa=None, leaf_id=None):
                 if dark:
                     d.rectangle((qx + off + c * cell, qy + off + r * cell, qx + off + (c + 1) * cell - 1, qy + off + (r + 1) * cell - 1), fill=(0, 0, 0))
     else:
-        d.text((qx + 40, qy + qs // 2 - 30), "ตั้งค่า AOI_LINE_OA_ID ก่อน", font=font(40, True), fill=(185, 28, 28))
+        draw_text(d, (qx + 40, qy + qs // 2 - 30), "ตั้งค่า AOI_LINE_OA_ID ก่อน", font=font(40, True), fill=(185, 28, 28))
     cx = qx + qs // 2
     ty = qy + qs + 70
     for text, f, colour in (("สแกนเลย แล้วกดเพิ่มเพื่อน", font(58, True), (6, 160, 70)),
                             (("LINE ID: %s" % oa) if oa else "", font(44), DARK),
                             ("หรือพิมพ์ สมัครสมาชิก ในแชท", font(38), GREY)):
         if text:
-            d.text((cx - d.textlength(text, font=f) / 2, ty), text, font=f, fill=colour)
+            draw_text(d, (cx - text_width(d, text, f) / 2, ty), text, font=f, fill=colour)
             ty += int(f.size * 1.5)
     # footer strip
     d.rectangle((4 * MM, H - 110, W, H), fill=(240, 253, 244))
     foot = "ข้อมูลของท่านใช้เพื่อบริการสมาชิกของโรงสีเท่านั้น"
-    d.text((left, H - 88), foot, font=font(34), fill=SOFT)
+    draw_text(d, (left, H - 88), foot, font=font(34), fill=SOFT)
     if leaf_id:
-        d.text((W - 40 - d.textlength(leaf_id, font=font(28)), H - 60), leaf_id, font=font(28), fill=(156, 163, 175))
+        draw_text(d, (W - 40 - text_width(d, leaf_id, font(28)), H - 60), leaf_id, font=font(28), fill=(156, 163, 175))
     out = io.BytesIO()
     img.save(out, "PNG", optimize=True)
     return out.getvalue()
 
 
 def _wrap(d, text, f, width):
+    from .printing import text_width
     words, lines, cur = text.split(" "), [], ""
     for w in words:
         test = (cur + " " + w).strip()
-        if d.textlength(test, font=f) <= width or not cur:
+        if text_width(d, test, f) <= width or not cur:
             cur = test
         else:
             lines.append(cur)

@@ -93,7 +93,8 @@ if [ "${1:-}" = "install-service" ]; then
       [ ! -e "$i/driver" ] && echo "$(basename "$i")" | sudo tee /sys/bus/usb/drivers/usblp/bind >/dev/null 2>&1 || true
   done
   [ -e /dev/aoi-printer ] && echo "== Printer: /dev/aoi-printer -> $(readlink /dev/aoi-printer) (set it as the USB device on Printer Maintenance)"
-  if command -v fc-list >/dev/null 2>&1 && [ -z "$(fc-list :lang=th 2>/dev/null | head -1)" ] && command -v apt-get >/dev/null 2>&1; then
+  # update 157: Noto Sans Thai alone has no Latin letters / digits (labels printed boxes) - the TLWG fonts have both
+  if command -v fc-list >/dev/null 2>&1 && [ -z "$(fc-list 2>/dev/null | grep -i -E 'Loma|Garuda|Sarabun' | head -1)" ] && command -v apt-get >/dev/null 2>&1; then
     echo "== Installing a Thai font for printing (fonts-thai-tlwg)"; sudo apt-get install -y fonts-thai-tlwg >/dev/null 2>&1 || true
   fi
   sudo tee /etc/systemd/system/aoi.service >/dev/null <<UNIT
