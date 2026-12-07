@@ -219,7 +219,7 @@
           <tbody>
           {% for l in order.lines %}
           <tr><td><label for="edit-{{ order.ORD_ID }}-{{ l.MAT_CODE }}">{{ l.name }}</label>{% if l.OWN_KG %}<small class="inv-sub">{{ t('bsEditOwn', kg=l.OWN_KG|num, pct=l.DISC_PCT|plain) }}</small>{% endif %}</td>
-            <td class="num"><input type="number" id="edit-{{ order.ORD_ID }}-{{ l.MAT_CODE }}" name="QTY_{{ l.MAT_CODE }}" value="{{ l.ORD_QTY|plain }}" min="0" step="0.001" inputmode="decimal"></td>
+            <td class="num"><input type="text" data-calc data-calc-bad="{{ t('calcBad') }}" autocomplete="off" id="edit-{{ order.ORD_ID }}-{{ l.MAT_CODE }}" name="QTY_{{ l.MAT_CODE }}" value="{{ l.ORD_QTY|plain }}" min="0" step="0.001" inputmode="decimal"></td>
             <td class="num">{{ l.ORD_AMOUNT|num }}</td></tr>
           {% endfor %}
           </tbody>
@@ -259,7 +259,7 @@
         {% if l.free_stock %}
         <div class="field-row">
           <label class="field-label" for="out-loc-{{ order.ORD_ID }}-{{ l.MAT_CODE }}">{{ t('outboundFrom') }}</label>
-          <select id="out-loc-{{ order.ORD_ID }}-{{ l.MAT_CODE }}" name="OUT_LOC_{{ l.MAT_CODE }}">
+          <select id="out-loc-{{ order.ORD_ID }}-{{ l.MAT_CODE }}" name="OUT_LOC_{{ l.MAT_CODE }}" data-scan data-scan-none="{{ t('locScanNone') }}">
             <option value="">{{ t('outboundFifo') }}</option>
             {% for r in l.free_stock %}<option value="{{ r.LOC_ID }}">{{ r.LOC_ID }} &middot; {{ r.INV_QTY|num }} kg{% if r.SUB_1 %} &middot; {{ r.SUB_1 }}{% endif %}</option>{% endfor %}
           </select>
@@ -296,13 +296,13 @@
         {% else %}
         <div class="field-row">
           <label class="field-label" for="prep-qty-{{ order.ORD_ID }}">{{ t('lblInboundQty', kg=order.ORD_QTY|num) }}</label>
-          <input type="number" id="prep-qty-{{ order.ORD_ID }}" name="INV_QTY" value="{{ order.ORD_QTY|plain }}" min="0.001" step="0.001" required>
+          <input type="text" data-calc data-calc-bad="{{ t('calcBad') }}" autocomplete="off" id="prep-qty-{{ order.ORD_ID }}" name="INV_QTY" value="{{ order.ORD_QTY|plain }}" min="0.001" step="0.001" required>
         </div>
         {% endif %}
         <div class="field-row">
           <label class="field-label" for="prep-loc-{{ order.ORD_ID }}">{{ t('lblLocation') }}</label>
           <input type="text" id="prep-loc-{{ order.ORD_ID }}" name="LOC_ID" value="{{ order.suggest_loc or '' }}" placeholder="01-002-005"
-                 pattern="[0-9]{2}-[0-9]{3}-[0-9]{3}" maxlength="10" data-loc inputmode="numeric" required>
+                 pattern="[0-9]{2}-[0-9]{3}-[0-9]{3}" maxlength="10" data-loc data-scan inputmode="numeric" required>
         </div>
         <div class="field-row">
           <label class="field-label" for="prep-status-{{ order.ORD_ID }}">{{ t('colStatus') }}</label>

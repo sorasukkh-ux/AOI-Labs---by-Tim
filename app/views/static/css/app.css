@@ -1923,3 +1923,8 @@ tr.bd-today td { background: #fdf2f8; }
 .gr-ref-del { display: flex; gap: 6px; align-items: center; margin: 4px 0; } .gr-ref-del .action { width: auto; margin: 0; }
 .gr-ref-scans summary { cursor: pointer; }
 .gr-shape-note { color: #92400e; }
+
+/* update 156: storage location QR labels */
+.loc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 0 12px; }
+.loc-table td .action.small { width: auto; margin: 0; white-space: nowrap; }
+.loc-table td.mono { font-family: ui-monospace, Menlo, Consolas, monospace; }

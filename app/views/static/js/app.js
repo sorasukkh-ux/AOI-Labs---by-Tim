@@ -686,3 +686,61 @@ document.addEventListener("click", function (event) {
   if (option && option.hasAttribute("data-diff")) button.setAttribute("data-confirm", select.getAttribute("data-diff-confirm"));
   else button.removeAttribute("data-confirm");
 }, true);
+
+/* ===== Update 156: a sum in a weight field - "(28 * 2) + 5" becomes 61 when the field is left or Enter is pressed.
+   Numbers, + - * / ( ) and x × ÷ only; the server also understands a sum that was sent as typed. ===== */
+(function () {
+  "use strict";
+  function calc(text) {
+    var s = String(text).replace(/,/g, "").replace(/[x×X]/g, "*").replace(/÷/g, "/");
+    if (!/^[\d.+\-*/()\s]+$/.test(s)) return null;
+    var tokens = s.match(/\d*\.?\d+|[+\-*/()]/g) || [], i = 0;
+    if (tokens.join("") !== s.replace(/\s+/g, "")) return null;
+    function peek() { return tokens[i]; }
+    function factor() {
+      var t = tokens[i++];
+      if (t === "+") return factor();
+      if (t === "-") return -factor();
+      if (t === "(") { var v = expr(); if (tokens[i++] !== ")") throw 0; return v; }
+      if (t !== undefined && /^[\d.]+$/.test(t)) return parseFloat(t);
+      throw 0;
+    }
+    function term() {
+      var v = factor();
+      while (peek() === "*" || peek() === "/") {
+        if (tokens[i++] === "*") v *= factor();
+        else { var d = factor(); if (d === 0) throw 0; v /= d; }
+      }
+      return v;
+    }
+    function expr() {
+      var v = term();
+      while (peek() === "+" || peek() === "-") v = tokens[i++] === "+" ? v + term() : v - term();
+      return v;
+    }
+    try { var v = expr(); return i === tokens.length && isFinite(v) ? v : null; } catch (e) { return null; }
+  }
+  window.AOICalc = calc;
+  function apply(input) {
+    var raw = (input.value || "").trim();
+    input.setCustomValidity("");
+    if (raw === "" || /^-?\d*\.?\d+$/.test(raw.replace(/,/g, ""))) return true;
+    var v = calc(raw);
+    if (v === null) { input.setCustomValidity(input.getAttribute("data-calc-bad") || "?"); return false; }
+    input.value = String(Math.round(v * 1000) / 1000);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    return true;
+  }
+  document.addEventListener("focusout", function (e) { if (e.target.matches && e.target.matches("input[data-calc]")) apply(e.target); });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Enter" && e.target.matches && e.target.matches("input[data-calc]") && !apply(e.target)) {
+      e.preventDefault(); e.target.reportValidity();
+    }
+  }, true);
+  document.addEventListener("submit", function (e) {
+    var bad = null;
+    Array.prototype.forEach.call(e.target.querySelectorAll("input[data-calc]"), function (f) { if (!apply(f) && !bad) bad = f; });
+    if (bad) { e.preventDefault(); e.stopImmediatePropagation(); bad.reportValidity(); }
+  }, true);
+})();

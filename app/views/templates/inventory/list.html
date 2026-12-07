@@ -8,6 +8,7 @@
   <div class="inv-toolbar-actions">
     {% if can_create %}<a class="action" id="inv-add-btn" href="{{ url_for('inventory.item_new') }}">{{ t('btnAdd') }}</a>{% endif %}
     {% if can_edit %}<a class="action" id="inv-transfer-btn" href="{{ url_for('inventory.transfer') }}">{{ t('btnTransfer') }}</a>{% endif %}
+    <a class="action" id="inv-loc-btn" href="{{ url_for('inventory.locations') }}">&#127991; {{ t('locTitle') }}</a>
   </div>
 </div>
 <form method="get" class="inv-search">

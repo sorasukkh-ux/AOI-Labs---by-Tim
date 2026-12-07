@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head %}
+{% block content %}
+{# update 156 (Tim): QR labels for the storage locations - scan them at inbound / prepare / transfer #}
+<div id="tab-inventory-locations">
+{{ page_head(t('locTitle'), url_for('inventory.item_list')) }}
+<div class="card gap"><p class="desc-text">{{ t('locDesc') }}</p>
+  {% if not has_printer %}<p class="notice error">{{ t('prNoPrinter') }}</p>{% endif %}</div>
+
+<div class="card mt14" id="loc-range">
+  <p class="card-title sub">&#127991; {{ t('locRangeTitle') }}</p>
+  <form method="post" class="loc-range-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="mode" value="range">
+    <div class="loc-grid">
+      <div class="field-row"><label class="field-label" for="loc-from">{{ t('locFrom') }}</label>
+        <input type="text" id="loc-from" name="LOC_FROM" placeholder="01-002-001" pattern="[0-9]{2}-[0-9]{3}-[0-9]{3}" maxlength="10" data-loc data-scan inputmode="numeric" required></div>
+      <div class="field-row"><label class="field-label" for="loc-to">{{ t('locTo') }}</label>
+        <input type="text" id="loc-to" name="LOC_TO" placeholder="01-002-010" pattern="[0-9]{2}-[0-9]{3}-[0-9]{3}" maxlength="10" data-loc inputmode="numeric"></div>
+      <div class="field-row"><label class="field-label" for="loc-copies">{{ t('locCopies') }}</label>
+        <select id="loc-copies" name="COPIES"><option>1</option><option>2</option><option>3</option></select></div>
+    </div>
+    <p class="cap-note tight">{{ t('locRangeNote', n=max_labels) }}</p>
+    <button class="action primary" type="submit" id="loc-range-print">&#128424; {{ t('locPrintRange') }}</button>
+  </form>
+</div>
+
+<div class="card mt14" id="loc-list">
+  <p class="card-title sub">{{ t('locListTitle') }} ({{ rows|length }})</p>
+  {% if rows %}
+  <form method="post" id="loc-list-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="table-wrap"><table class="data-table loc-table">
+    <thead><tr><th>&#10003;</th><th>{{ t('lblLocation') }}</th><th>{{ t('colStatus') }}</th><th class="num">kg</th><th>{{ t('colSku') }}</th><th></th></tr></thead>
+    <tbody>{% for r in rows %}<tr>
+      <td><input type="checkbox" name="LOC_IDS" value="{{ r.LOC_ID }}" aria-label="{{ r.LOC_ID }}"></td>
+      <td class="mono"><b>{{ r.LOC_ID }}</b></td>
+      <td>{{ t({'A': 'locStA', 'O': 'locStO', 'B': 'locStB'}.get(r.LOC_STATUS, 'locStA')) }}</td>
+      <td class="num">{{ r.qty|num }}</td><td>{{ r.mats }}</td>
+      <td><button class="action small" type="submit" name="ONE_LOC" value="{{ r.LOC_ID }}" formnovalidate>&#128424; QR</button></td>
+    </tr>{% endfor %}</tbody></table></div>
+  <button class="action primary mt14" type="submit" id="loc-print-picked">&#128424; {{ t('locPrintPicked') }}</button>
+  </form>
+  {% else %}<p class="hint">{{ t('locNone') }}</p>{% endif %}
+</div>
+</div>
+{% endblock %}

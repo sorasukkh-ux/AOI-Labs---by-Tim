@@ -73,6 +73,52 @@ def _back(endpoint, **values):
     return redirect(url_for(endpoint, **values))
 
 
+# ---------- update 156: storage location QR labels ----------
+@bp.route("/locations", methods=["GET", "POST"])
+@require(LIST)
+def locations():
+    """The branch's storage locations and their QR labels, printed on the branch's receipt printer. A label holds
+    AOI-LOC-<location>; every location field (inbound, prepare, transfer, outbound) can scan it with the camera."""
+    from ..models import printing
+    from ..models.base import col
+    from ..models.inventory import Location
+    branch = operating_branch()
+    if request.method == "POST":
+        try:
+            if request.form.get("ONE_LOC"):
+                ids = printing.loc_ids(request.form.get("ONE_LOC"))
+            elif request.form.get("mode") == "range":
+                ids = printing.loc_range(request.form.get("LOC_FROM"), request.form.get("LOC_TO"))
+            else:
+                ids = printing.loc_ids(" ".join(request.form.getlist("LOC_IDS")))
+            missing = [i for i in ids if not Location.get(branch, i)]
+            if missing:
+                if not can(LIST, "create"):
+                    raise ValidationError("locNewNoRight", loc=missing[0])
+                for i in missing:                               # a label for a new shelf: the location is added
+                    Location.mark(branch, i, _user_id())
+            job = printing.submit(branch, "loc", ",".join(ids), _user_id(), None, request.form.get("COPIES") or 1)
+            job = printing.wait(job["JOB_ID"], 15)
+            if job["STATUS"] == printing.FAILED:
+                flash_error(ValidationError("prJobFailed", error=job.get("ERROR") or "-"))
+            else:
+                flash_ok("locPrinted", n=len(ids))
+        except ValidationError as error:
+            flash_error(error)
+        return redirect(url_for("inventory.locations"))
+    rows = list(col(Location.COL).find({"BRANCH_ID": branch}, {"_id": 0}).sort([("LOC_ID", 1)]))
+    stock = {}
+    for r in col(Inventory.COL).find({"BRANCH_ID": branch}, {"_id": 0, "LOC_ID": 1, "INV_QTY": 1, "MAT_CODE": 1}):
+        s_ = stock.setdefault(r["LOC_ID"], {"qty": 0.0, "mats": set()})
+        s_["qty"] += r.get("INV_QTY") or 0
+        s_["mats"].add(mat_name(r["MAT_CODE"]))
+    for r in rows:
+        s_ = stock.get(r["LOC_ID"])
+        r["qty"], r["mats"] = (s_["qty"], ", ".join(sorted(s_["mats"]))) if s_ else (0, "")
+    return render_template("inventory/locations.html", rows=rows, can_create=can(LIST, "create"),
+                           has_printer=bool(printing.default_for(branch)), max_labels=printing.MAX_LOC_LABELS)
+
+
 # ---------- Inventory List ----------
 @bp.route("/")
 @require(LIST)

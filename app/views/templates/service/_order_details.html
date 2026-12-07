@@ -56,7 +56,7 @@
   <div class="od-field"><label class="field-label" for="od-variety-{{ order.ORD_ID }}">{{ t('lblVariety') }}</label>
     <select id="od-variety-{{ order.ORD_ID }}" name="RICE_VARIETY">{% for v in varieties %}<option value="{{ v }}"{% if v == ov %} selected{% endif %}>{{ t(var_keys[v]) }}</option>{% endfor %}</select></div>
   <div class="od-field"><label class="field-label" for="od-paddy-{{ order.ORD_ID }}">{{ t('lblPaddyInput') }}</label>
-    <input type="number" id="od-paddy-{{ order.ORD_ID }}" name="REGIST_PADDY" value="{{ order.REGIST_PADDY|plain }}" min="0.01" step="0.01" required></div>
+    <input type="text" data-calc data-calc-bad="{{ t('calcBad') }}" autocomplete="off" id="od-paddy-{{ order.ORD_ID }}" name="REGIST_PADDY" value="{{ order.REGIST_PADDY|plain }}" min="0.01" step="0.01" required></div>
   {% else %}
   <div class="od-row"><span class="od-label">{{ t('lblVariety') }}</span><span class="od-value">{{ t(var_keys[ov]) }}</span></div>
   <div class="od-row"><span class="od-label">{{ t('lblPaddyInput') }}</span><span class="od-value">{{ order.REGIST_PADDY|num }}</span></div>
@@ -68,9 +68,9 @@
   {% if edit and order.qty_editable %}
   <div class="two-col od-field">
     <div><label class="field-label" for="od-bran-{{ order.ORD_ID }}">{{ t('lblTakeBran') }}</label>
-      <input type="number" id="od-bran-{{ order.ORD_ID }}" name="BRAN_ORDER" value="{{ (order.BRAN_ORDER or 0)|plain }}" min="0" step="0.01"></div>
+      <input type="text" data-calc data-calc-bad="{{ t('calcBad') }}" autocomplete="off" id="od-bran-{{ order.ORD_ID }}" name="BRAN_ORDER" value="{{ (order.BRAN_ORDER or 0)|plain }}" min="0" step="0.01"></div>
     <div><label class="field-label" for="od-broken-{{ order.ORD_ID }}">{{ t('lblTakeBroken') }}</label>
-      <input type="number" id="od-broken-{{ order.ORD_ID }}" name="BROKE_ORDER" value="{{ (order.BROKE_ORDER or 0)|plain }}" min="0" step="0.01"></div>
+      <input type="text" data-calc data-calc-bad="{{ t('calcBad') }}" autocomplete="off" id="od-broken-{{ order.ORD_ID }}" name="BROKE_ORDER" value="{{ (order.BROKE_ORDER or 0)|plain }}" min="0" step="0.01"></div>
   </div>
   {% if can_price %}
   {# update 79: bran / broke price typed by a super user; blank = the branch price #}

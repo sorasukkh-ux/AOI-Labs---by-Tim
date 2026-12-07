@@ -27,7 +27,7 @@ from .counter import Counter
 from ..timeutil import now_utc, to_local
 
 PRINTERS, JOBS = "AOIMS_PRINTER", "AOITS_PRINTJOB"
-DOCS = ("label", "card", "receipt", "grade", "test")
+DOCS = ("label", "card", "receipt", "grade", "test", "loc")      # update 156: loc = storage location QR labels
 KINDS, CONNS, LANGUAGES = ("receipt", "label"), ("USB", "TCP"), ("ESCPOS",)
 QUEUED, PRINTED, FAILED = "Q", "P", "F"
 ATTEMPTS, RETRY_SECONDS, FRESH_MINUTES = 3, 10, 10
@@ -260,6 +260,15 @@ def render(doc, ref, width_px=576):
         s.text(to_local(now_utc()).strftime("%d/%m/%Y %H:%M"), 22)
         s.qr("AOI-TEST", 240)
         return s.image(), "TEST"
+    if doc == "loc":                                      # update 156: a storage location label to stick on the shelf
+        from .inventory import Location
+        loc = Location.clean(ref)
+        s.logo(110)
+        s.text(t("locLabelTitle"), 24, True, "center", 2)
+        s.text(loc, 86, True, "center", 6)
+        s.qr(LOC_QR_PREFIX + loc, min(440, width_px - 40))
+        s.text(t("locLabelNote"), 20, align="center")
+        return s.image(), loc
     if doc == "label":
         from .customer import Customer
         from .milling_order import MillingOrder
@@ -384,12 +393,45 @@ def escpos(img):
     return bytes(out)
 
 
+LOC_QR_PREFIX = "AOI-LOC-"
+MAX_LOC_LABELS = 100
+
+
+def loc_ids(text):
+    """The location IDs of a 'loc' print job: comma / space / new-line separated, cleaned, no repeats, at most 100."""
+    import re as _re
+    from .inventory import Location
+    out = []
+    for part in _re.split(r"[,\s]+", (text or "").replace(LOC_QR_PREFIX, "")):
+        if part:
+            loc = Location.clean(part)
+            if loc not in out:
+                out.append(loc)
+    if not out:
+        raise ValidationError("errLocFormat")
+    if len(out) > MAX_LOC_LABELS:
+        raise ValidationError("locTooMany", n=MAX_LOC_LABELS)
+    return out
+
+
+def loc_range(first, last):
+    """Update 156: every location from `first` to `last` where only the last 3 digits change (01-002-001 .. 01-002-010)."""
+    from .inventory import Location
+    a, b = Location.clean(first), Location.clean(last or first)
+    if a[:6] != b[:6]:
+        raise ValidationError("locRangeSame")
+    lo, hi = sorted((int(a[7:]), int(b[7:])))
+    if hi - lo + 1 > MAX_LOC_LABELS:
+        raise ValidationError("locTooMany", n=MAX_LOC_LABELS)
+    return ["%s%03d" % (a[:7], n) for n in range(lo, hi + 1)]
+
+
 # ---------- jobs ----------
 def can_print(doc):
     from ..security import can
     return {"label": can("SV_SERVICE") or can("SV_MILLSTATUS"), "card": can("AD_CUSTOMER"),
             "receipt": can("SV_SERVICE") or can("SV_BSSTATUS"), "grade": can("SV_BSSTATUS"),
-            "test": can("AD_PRINTER", "edit")}.get(doc, False)
+            "test": can("AD_PRINTER", "edit"), "loc": can("IV_LIST")}.get(doc, False)
 
 
 def submit(branch_id, doc, ref, user_id, printer_id=None, copies=1, reprint_of=None, reason=None):
@@ -400,9 +442,14 @@ def submit(branch_id, doc, ref, user_id, printer_id=None, copies=1, reprint_of=N
     if not p or not p.get("ACTIVE_FLG") or p["BRANCH_ID"] != branch_id:
         raise ValidationError("prNoPrinter")
     width_px = int(round(p.get("WIDTH_MM", 80) * p.get("DPI", 203) / 25.4 * 0.9 / 8)) * 8      # printable ~90% (80 mm -> 576 dots)
-    img, label = render(doc, ref if doc != "test" else p["NAME"], width_px)
     copies = max(1, min(10, int(copies or 1)))
-    data = escpos(img) * copies
+    if doc == "loc":                                      # update 156: one label (and cut) per location
+        ids = loc_ids(ref)
+        data = b"".join(escpos(render("loc", i, width_px)[0]) for i in ids) * copies
+        label = ", ".join(ids[:3]) + (" +%d" % (len(ids) - 3) if len(ids) > 3 else "")
+    else:
+        img, label = render(doc, ref if doc != "test" else p["NAME"], width_px)
+        data = escpos(img) * copies
     job = {"JOB_ID": "PJ%06d" % Counter.next("PRINTJOB"), "BRANCH_ID": branch_id, "PRINTER_ID": p["PRINTER_ID"],
            "DOC_KIND": doc, "REF_ID": (ref or "")[:200], "REF_TEXT": label, "COPIES": copies, "USER_ID": user_id,
            "STATUS": QUEUED, "ATTEMPTS": 0, "ERROR": None, "REPRINT_OF": reprint_of, "REASON": clean_text(reason, 200) or None,

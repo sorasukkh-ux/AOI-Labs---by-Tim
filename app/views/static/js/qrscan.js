@@ -32,8 +32,8 @@
   }
   function scanAll(rootNode) {
     if (!rootNode.querySelectorAll) return;
-    if (rootNode.matches && rootNode.matches("input[data-scan]")) addButton(rootNode);
-    rootNode.querySelectorAll("input[data-scan]").forEach(addButton);
+    if (rootNode.matches && rootNode.matches("input[data-scan], select[data-scan]")) addButton(rootNode);
+    rootNode.querySelectorAll("input[data-scan], select[data-scan]").forEach(addButton);
   }
   scanAll(document);
   new MutationObserver(function (list) {                 // pop-ups loaded later (order details)
@@ -108,6 +108,15 @@
   }
   function fill(input, value) {
     if (!input) return;
+    if (input.tagName === "SELECT") {                // update 156: a location QR picks the option of that location
+      var digits = String(value).replace(/\D/g, ""), hit = null;
+      Array.prototype.forEach.call(input.options, function (o) {
+        if (!hit && digits && o.value && o.value.replace(/\D/g, "") === digits) hit = o;
+      });
+      if (hit) { input.value = hit.value; input.dispatchEvent(new Event("change", { bubbles: true })); }
+      else if (window.AOIModal) window.AOIModal.alert((input.getAttribute("data-scan-none") || "?").replace("{loc}", value));
+      return;
+    }
     input.value = value;
     input.dispatchEvent(new Event("input", { bubbles: true }));
     var mode = input.getAttribute("data-scan");

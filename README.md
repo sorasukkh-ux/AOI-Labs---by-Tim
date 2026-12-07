@@ -340,6 +340,17 @@ are kept in `AOITS_SYSLOG` (14 days), the checks in `AOITS_HEALTH` (7 days).
 customer's LINE when "Also send to the customer's LINE" is ticked (shown for customers linked to LINE); "Send to LINE
 only" sends without printing. The same public https address is needed as for the queue QR (update 47).
 
+## Sums in weight fields, scan location QR, location labels (update 156, DB 1.85)
+
+- Weight fields (registered / weighed paddy, inbound quantity, take-home bran / broken rice, Buy / Sell quantities)
+  take a sum: `(28 * 2) + 5` becomes 61 when the field is left (x, × and ÷ work too). The server understands a sum as
+  well (`models/base.calc`, no eval).
+- Every location field (Finished inbound of rice, Prepare, Buy close, Add item, Transfer) has the camera button; the
+  outbound "take from" choice of bran / broken rice too (picks the scanned location).
+- Inventory > **Location QR labels** (`/inventory/locations`): print a label per location on the branch printer
+  (QR `AOI-LOC-01-002-005`, the location in large print), for a range (01-002-001 .. 01-002-010, at most 100,
+  new locations added) or the ticked / one row. Print job kind `loc`. No DB change.
+
 ## Prices + milling queue on one TV (update 155, DB 1.85)
 
 `/tv/<branch>/combo?key=<TV key>` (link on Milling Maintenance > TV display): the price billboard and the milling

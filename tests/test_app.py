@@ -6916,3 +6916,63 @@ class Update155(Base):
         self.assertIn("combo-rotate", rot)
         self.assertIn('data-seconds="10"', rot)                       # at least 10 s
         self.assertEqual(tv.get("/tv/factory2/combo?key=wrong").status_code, 403)
+
+
+class Update156(Base):
+    """Sums in weight fields; location fields scan QR; storage location QR labels on the server printer."""
+
+    def test_calc_and_scan_fields(self):
+        from app.models.base import calc, to_number
+        self.assertEqual(to_number("(28 * 2) + 5"), 61)
+        self.assertEqual(to_number("28x2+5"), 61)
+        self.assertEqual(to_number("12.5×4"), 50)
+        for bad in ("2**3", "(2", "abc", "5/0", "import os"):
+            with self.assertRaises(ValueError):
+                to_number(bad)
+        self.assertEqual(calc("-3+2"), -1)
+        self.login("admin")
+        self.client.get("/lang/en")
+        page = self.text("/service/milling/new")
+        self.assertRegex(page, r'id="paddy-in" name="REGIST_PADDY"|name="REGIST_PADDY"[^>]*data-calc|data-calc[^>]*name="REGIST_PADDY"')
+        o = self.new_order(REGIST_PADDY="(28 * 2) + 5")
+        self.assertEqual(o["REGIST_PADDY"], 61)
+        self.assertIn("data-calc", self.text("/service/milling/"))      # weighed paddy at Start milling
+        base = os.path.join(os.path.dirname(__file__), "..", "app", "views", "templates", "service")
+        for name in ("milling_list.html", "buysell_list.html", "milling_new.html"):   # every location field scans
+            with open(os.path.join(base, name), encoding="utf-8") as f:
+                src = f.read()
+            self.assertNotRegex(src, r"<input[^>]*data-loc(?![^>]*data-scan)[^>]*>", name)
+        with open(os.path.join(base, "buysell_list.html"), encoding="utf-8") as f:
+            self.assertIn('name="OUT_LOC_{{ l.MAT_CODE }}" data-scan', f.read())
+
+    def test_location_labels(self):
+        import tempfile
+        self.login("admin")
+        self.client.get("/lang/en")
+        self.assertIn("inv-loc-btn", self.text("/inventory/"))
+        page = self.text("/inventory/locations")
+        self.assertIn('id="loc-range"', page)
+        dev = os.path.join(tempfile.mkdtemp(), "lp0")
+        open(dev, "wb").close()
+        self.post("/admin/printers/", {"action": "save", "NAME": "Epson", "KIND": "receipt", "LANGUAGE": "ESCPOS", "CONN": "USB",
+                                       "DEVICE": dev, "PORT": "9100", "DPI": "203", "WIDTH_MM": "80", "DEFAULT_FLG": "1", "ACTIVE_FLG": "1"}, "/admin/printers/")
+        self.post("/inventory/locations", {"mode": "range", "LOC_FROM": "01-002-001", "LOC_TO": "01002003", "COPIES": "1"}, "/inventory/locations")
+        with open(dev, "rb") as f:
+            data = f.read()
+        self.assertEqual(data.count(b"\x1dVB\x00"), 3)                  # one cut per label
+        locs = sorted(l["LOC_ID"] for l in self.db("AOIMS_LOC"))
+        self.assertTrue({"01-002-001", "01-002-002", "01-002-003"} <= set(locs))
+        self.assertIn("3 QR label(s) sent", self.text("/inventory/locations"))
+        open(dev, "wb").close()
+        self.post("/inventory/locations", {"ONE_LOC": "01-002-002", "LOC_IDS": ["01-002-001", "01-002-003"]}, "/inventory/locations")
+        with open(dev, "rb") as f:
+            self.assertEqual(f.read().count(b"\x1dVB\x00"), 1)        # the row's own button prints that one only
+        self.post("/inventory/locations", {"mode": "range", "LOC_FROM": "01-002-001", "LOC_TO": "01-003-001"}, "/inventory/locations")
+        self.assertIn("same row", self.text("/inventory/locations"))
+        with self.app.test_request_context():
+            from app.models import printing
+            img, label = printing.render("loc", "01-002-001", 576)
+            self.assertEqual(label, "01-002-001")
+            self.assertGreater(img.height, 500)
+            self.assertEqual(printing.loc_ids("AOI-LOC-01-002-001, 01002002 01-002-001"), ["01-002-001", "01-002-002"])
+            img.save(os.environ.get("AOI_LOC_PNG") or os.devnull, "PNG")

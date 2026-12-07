@@ -137,7 +137,7 @@
         </div>
         <div class="field-row">
           <label class="field-label" for="scan-kg-{{ order.ORD_ID }}">{{ t('lblActPaddy', kg=order.REGIST_PADDY|num) }}</label>
-          <input type="number" id="scan-kg-{{ order.ORD_ID }}" name="ACT_PADDY" value="{{ (order.ACT_PADDY or order.REGIST_PADDY)|plain }}" min="0.001" step="0.001" required>
+          <input type="text" data-calc data-calc-bad="{{ t('calcBad') }}" autocomplete="off" id="scan-kg-{{ order.ORD_ID }}" name="ACT_PADDY" value="{{ (order.ACT_PADDY or order.REGIST_PADDY)|plain }}" min="0.001" step="0.001" required>
         </div>
         <div class="btn-pair">
           <button type="button" class="action" data-modal-close>{{ t('btnCancel') }}</button>
@@ -220,12 +220,12 @@
         <div class="od-row"><span class="od-label">{{ t('colCustomer') }}</span><span class="od-value">{{ order.customer.get('CUST_NAME', order.CUST_CODE) }}</span></div>
         <div class="field-row">
           <label class="field-label" for="inb-qty-{{ order.ORD_ID }}">{{ t('lblInboundQty', kg=order.EXPCT_RICE|num) }}</label>
-          <input type="number" id="inb-qty-{{ order.ORD_ID }}" name="INV_QTY" value="{{ order.EXPCT_RICE|plain }}" min="0.001" step="0.001" required>
+          <input type="text" data-calc data-calc-bad="{{ t('calcBad') }}" autocomplete="off" id="inb-qty-{{ order.ORD_ID }}" name="INV_QTY" value="{{ order.EXPCT_RICE|plain }}" min="0.001" step="0.001" required>
         </div>
         <div class="field-row">
           <label class="field-label" for="inb-loc-{{ order.ORD_ID }}">{{ t('lblLocation') }}</label>
           <input type="text" id="inb-loc-{{ order.ORD_ID }}" name="LOC_ID" value="{{ order.suggest_loc or '' }}" placeholder="01-002-005"
-                 pattern="[0-9]{2}-[0-9]{3}-[0-9]{3}" maxlength="10" data-loc inputmode="numeric" required>
+                 pattern="[0-9]{2}-[0-9]{3}-[0-9]{3}" maxlength="10" data-loc data-scan inputmode="numeric" required>
         </div>
         <div class="field-row">
           <label class="field-label" for="inb-status-{{ order.ORD_ID }}">{{ t('colStatus') }}</label>
