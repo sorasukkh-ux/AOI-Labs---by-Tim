@@ -340,6 +340,18 @@ are kept in `AOITS_SYSLOG` (14 days), the checks in `AOITS_HEALTH` (7 days).
 customer's LINE when "Also send to the customer's LINE" is ticked (shown for customers linked to LINE); "Send to LINE
 only" sends without printing. The same public https address is needed as for the queue QR (update 47).
 
+## USB printer: no more gibberish after the logo (update 159, DB 1.85)
+
+Update 154 wrote to the USB printer without blocking; the Linux printer driver then drops bytes in the middle of a
+picture (the logo printed, the rest came out as gibberish text, or nothing printed). Writes block again, in a writer
+thread: the job still fails after 15 s when the printer does not answer, and the next job waits until the writer has
+really finished. The location label page now says "not printed yet" when the job is still waiting. No DB change.
+
+## One print job at a time per printer (update 158, DB 1.85)
+
+Two jobs sent together (each in its own thread) mixed their bytes on the USB printer: the second label printed the logo
+and then raster data as text. Jobs now wait for the one before them on the same printer (up to 120 s). No DB change.
+
 ## Latin letters on printouts with a Thai-only font (update 157, DB 1.85)
 
 Noto Sans Thai (on the NUC) has no Latin letters or digits: the location label printed boxes for "01-002-001",

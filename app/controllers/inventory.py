@@ -101,6 +101,8 @@ def locations():
             job = printing.wait(job["JOB_ID"], 15)
             if job["STATUS"] == printing.FAILED:
                 flash_error(ValidationError("prJobFailed", error=job.get("ERROR") or "-"))
+            elif job["STATUS"] == printing.QUEUED:            # update 159: not printed yet - say so
+                flash_ok("locQueued", n=len(ids), id=job["JOB_ID"])
             else:
                 flash_ok("locPrinted", n=len(ids))
         except ValidationError as error:

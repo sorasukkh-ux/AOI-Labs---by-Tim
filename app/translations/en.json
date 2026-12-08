@@ -2935,10 +2935,11 @@
  "locStA": "Available",
  "locStO": "Occupied",
  "locStB": "Blocked",
- "locPrinted": "{n} QR label(s) sent to the printer",
+ "locPrinted": "{n} QR label(s) printed",
  "locTooMany": "At most {n} labels at a time",
  "locRangeSame": "From and to must be on the same row (first 6 digits the same)",
  "locNewNoRight": "Location {loc} does not exist and you may not add locations",
  "locLabelTitle": "Storage location · LOCATION",
- "locLabelNote": "Scan this QR in an AOI location field"
+ "locLabelNote": "Scan this QR in an AOI location field",
+ "locQueued": "{n} label(s) sent but not printed yet (job {id}): check the printer's light and paper, and Printer Maintenance > recent jobs"
 }

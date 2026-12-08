@@ -6962,7 +6962,7 @@ class Update156(Base):
         self.assertEqual(data.count(b"\x1dVB\x00"), 3)                  # one cut per label
         locs = sorted(l["LOC_ID"] for l in self.db("AOIMS_LOC"))
         self.assertTrue({"01-002-001", "01-002-002", "01-002-003"} <= set(locs))
-        self.assertIn("3 QR label(s) sent", self.text("/inventory/locations"))
+        self.assertIn("3 QR label(s) printed", self.text("/inventory/locations"))
         open(dev, "wb").close()
         self.post("/inventory/locations", {"ONE_LOC": "01-002-002", "LOC_IDS": ["01-002-001", "01-002-003"]}, "/inventory/locations")
         with open(dev, "rb") as f:
@@ -7010,3 +7010,62 @@ class Update157(Base):
             printing._FONTS.clear()
             printing._FONTS.update(saved)
         self.assertIs(printing._font_file, real)
+
+
+class Update158(Base):
+    """Two print jobs sent at the same time to one printer go one after the other, never mixed."""
+
+    def test_one_job_at_a_time(self):
+        import tempfile
+        import threading as _th
+        import time as _time
+        from app.models import printing
+        dev = os.path.join(tempfile.mkdtemp(), "lp0")
+        open(dev, "wb").close()
+        p = {"CONN": "USB", "DEVICE": dev}
+        real = printing._write_usb
+
+        def slow(path, data, timeout=None, on_done=None):      # writes in pieces, like a slow printer
+            with open(path, "ab") as f:
+                for i in range(0, len(data), 100):
+                    f.write(data[i:i + 100])
+                    f.flush()
+                    _time.sleep(0.002)
+            if on_done:
+                on_done()
+        with mock.patch.object(printing, "_write_usb", side_effect=slow):
+            jobs = [_th.Thread(target=printing.send_bytes, args=(p, bytes([65 + k]) * 3000)) for k in range(3)]
+            for j in jobs:
+                j.start()
+            for j in jobs:
+                j.join()
+        with open(dev, "rb") as f:
+            out = f.read()
+        self.assertEqual(len(out), 9000)
+        self.assertEqual(sorted(out[i * 3000:(i + 1) * 3000] for i in range(3)),
+                         [bytes([65 + k]) * 3000 for k in range(3)])     # each job in one piece
+        self.assertIs(printing._write_usb, real)
+
+
+class Update159(Base):
+    """USB printing writes every byte (blocking writes in a writer thread) and still gives up after the timeout."""
+
+    def test_all_bytes_and_timeout(self):
+        import tempfile
+        from app.models import printing
+        out = os.path.join(tempfile.mkdtemp(), "lp")
+        open(out, "wb").close()
+        data = bytes(range(256)) * 400                                 # ~100 KB, like a label with a picture
+        released = []
+        printing._write_usb(out, data, timeout=5, on_done=lambda: released.append(1))
+        with open(out, "rb") as f:
+            self.assertEqual(f.read(), data)
+        self.assertEqual(released, [1])
+        fifo = os.path.join(tempfile.mkdtemp(), "stuck")
+        os.mkfifo(fifo)
+        reader = os.open(fifo, os.O_RDONLY | os.O_NONBLOCK)            # never read: the writer blocks
+        try:
+            with self.assertRaises(printing.PrinterTimeout):
+                printing._write_usb(fifo, b"x" * 300000, timeout=1)
+        finally:
+            os.close(reader)                                          # the stuck writer ends with an error

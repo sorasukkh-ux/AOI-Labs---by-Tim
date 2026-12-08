@@ -555,12 +555,38 @@ def _run(app, job_id):
             app.logger.exception("Print job %s", job_id)
 
 
+_LOCKS, _LOCKS_GUARD = {}, threading.Lock()
+LOCK_WAIT = 120                         # update 158: seconds a job waits for the job before it on the same printer
+
+
+def _printer_lock(key):
+    with _LOCKS_GUARD:
+        return _LOCKS.setdefault(key, threading.Lock())
+
+
 def send_bytes(p, data):
+    """Update 158: one job at a time per printer. Two jobs written at once (two Print buttons pressed together, each
+    sent by its own thread) mixed their bytes: the second label printed the logo and then raster data as text."""
     if p["CONN"] == "TCP":
+        key = "tcp:%s:%s" % (p["IP"], p.get("PORT") or 9100)
+    else:
+        key = "usb:" + os.path.realpath(usb_path(p.get("DEVICE")))
+    lock = _printer_lock(key)
+    if not lock.acquire(timeout=LOCK_WAIT):
+        raise PrinterTimeout("printer busy with another job for %d s" % LOCK_WAIT)
+    if p["CONN"] != "TCP":
+        try:
+            path = usb_path(p.get("DEVICE"))
+        except Exception:
+            lock.release()
+            raise
+        _write_usb(path, data, on_done=lock.release)      # released by the writer when it really finishes
+        return
+    try:
         with socket.create_connection((p["IP"], int(p.get("PORT") or 9100)), timeout=8) as sock:
             sock.sendall(data)
-    else:
-        _write_usb(usb_path(p.get("DEVICE")), data)
+    finally:
+        lock.release()
 
 
 USB_TIMEOUT = 15                       # update 154: seconds a USB printer may take before the job fails
@@ -570,27 +596,33 @@ class PrinterTimeout(OSError):
     pass
 
 
-def _write_usb(path, data, timeout=None):
-    """Update 154: a USB printer in error (cover open, paper out, red light) blocks a plain write for ever - the job
-    stayed 'printing...' and the worker hung. Non-blocking writes with a deadline instead."""
-    import select
+def _write_usb(path, data, timeout=None, on_done=None):
+    """Update 159: plain (blocking) writes again, by a writer thread; the job fails after `timeout` s while the thread
+    goes on. Update 154 wrote with O_NONBLOCK - usblp then counts a chunk as written that it has not sent ("presume it
+    completes"), so bytes were lost in the middle of a picture: the logo printed, then the rest as gibberish text.
+    `on_done` runs when the writer really finishes (send_bytes releases the printer lock there, so no other job can
+    start while this one is still being written)."""
     timeout = USB_TIMEOUT if timeout is None else timeout
-    fd = os.open(path, os.O_WRONLY | os.O_NONBLOCK)
-    try:
-        view, sent, end = memoryview(data), 0, time.time() + timeout
-        while sent < len(data):
-            left = end - time.time()
-            if left <= 0:
-                raise PrinterTimeout("printer not responding after %d s (%d of %d bytes sent)" % (timeout, sent, len(data)))
-            _r, ready, _x = select.select([], [fd], [], min(left, 1.0))
-            if not ready:
-                continue
-            try:
-                sent += os.write(fd, view[sent:sent + 4096])
-            except (BlockingIOError, InterruptedError):
-                time.sleep(0.05)
-    finally:
-        os.close(fd)
+    done, errors, sent = threading.Event(), [], [0]
+
+    def work():
+        try:
+            with open(path, "wb", buffering=0) as f:
+                view = memoryview(data)
+                while sent[0] < len(data):
+                    n = f.write(view[sent[0]:sent[0] + 4096])
+                    sent[0] += n or 0
+        except Exception as error:                      # noqa: BLE001 - reported to the job
+            errors.append(error)
+        finally:
+            done.set()
+            if on_done:
+                on_done()
+    threading.Thread(target=work, daemon=True).start()
+    if not done.wait(timeout):
+        raise PrinterTimeout("printer not responding after %d s (%d of %d bytes sent)" % (timeout, sent[0], len(data)))
+    if errors:
+        raise errors[0]
 
 
 STABLE_USB = "/dev/aoi-printer"        # update 153: udev symlink made by start.sh install-service (Epson 04b8)
