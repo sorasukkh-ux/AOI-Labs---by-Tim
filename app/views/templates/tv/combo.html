@@ -16,5 +16,7 @@
 </div>
 <button type="button" class="combo-full" id="combo-full" data-on="{{ text.tvbFull }}" data-off="{{ text.tvbFullExit }}"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span>{{ text.tvbFull }}</span></button>
 <script src="{{ url_for('static', filename='js/tv_combo.js') }}"></script>
+<div id="tv-posters" data-url="{{ url_for('tv.posters_json', branch=request.view_args.branch, key=request.args.get('key')) }}" hidden></div>
+<script src="{{ url_for('static', filename='js/tv_poster.js') }}"></script>
 </body>
 </html>

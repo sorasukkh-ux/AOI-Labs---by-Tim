@@ -234,6 +234,39 @@
     </form>
     {% endif %}
   </section>
+  {# update 160 (Tim): pictures shown full screen on the TV now and then (hiring notice, promotion ...) #}
+  <section class="bb-sec tv-posters" id="tv-posters">
+    <h3><span>&#128444;</span>{{ t('tpTitle') }}</h3>
+    <p class="cap-note tight">{{ t('tpNote', mb=poster_max_mb) }}</p>
+    {% if tv_posters %}<div class="tp-grid">{% for p in tv_posters %}
+      <form method="post" class="tp-item{% if not p.ACTIVE_FLG %} off{% endif %}" id="tp-{{ p.POSTER_ID }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="branch" value="{{ branch }}"><input type="hidden" name="POSTER_ID" value="{{ p.POSTER_ID }}">
+        <img class="tp-thumb" src="{{ url_for('admin_milling.tv_poster_img', poster_id=p.POSTER_ID, branch=branch, v=p.VER) }}" alt="{{ p.NAME }}">
+        <input type="text" name="POSTER_NAME" value="{{ p.NAME }}" maxlength="60" aria-label="{{ t('tpName') }}"{% if not editable %} disabled{% endif %}>
+        <div class="tp-row"><label class="checkline"><input type="checkbox" name="ACTIVE_FLG" value="1"{% if p.ACTIVE_FLG %} checked{% endif %}{% if not editable %} disabled{% endif %}> {{ t('tpOn') }}</label>
+          <label class="tp-sec"><input type="number" name="POSTER_SECONDS" value="{{ p.SECONDS }}" min="5" max="120" step="1"{% if not editable %} disabled{% endif %}> {{ t('tpSeconds') }}</label></div>
+        {% if editable %}<div class="tp-row"><button class="action small primary" type="submit" name="action" value="poster_save">{{ t('btnSave') }}</button>
+          <button class="action small" type="submit" name="action" value="poster_del" data-confirm="{{ t('tpConfirmDel', name=p.NAME) }}">{{ t('tpDelete') }}</button></div>{% endif %}
+      </form>{% endfor %}</div>
+    {% else %}<p class="hint">{{ t('tpNone') }}</p>{% endif %}
+    {% if editable %}
+    <form method="post" enctype="multipart/form-data" class="bb-music-up" id="tp-add-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="branch" value="{{ branch }}"><input type="hidden" name="action" value="poster_add">
+      <div><label class="field-label" for="tp-file">{{ t('tpChoose') }}</label>
+        <input type="file" id="tp-file" name="POSTER_FILE" accept=".png,.jpg,.jpeg,.webp,image/*" required></div>
+      <div><label class="field-label" for="tp-name">{{ t('tpName') }}</label><input type="text" id="tp-name" name="POSTER_NAME" maxlength="60" placeholder="{{ t('tpNamePh') }}"></div>
+      <div><label class="field-label" for="tp-seconds">{{ t('tpSeconds') }}</label><input type="number" id="tp-seconds" name="POSTER_SECONDS" value="15" min="5" max="120"></div>
+      <div><button class="action primary" type="submit" id="tp-add">&#11014; {{ t('tpUpload') }}</button></div>
+    </form>
+    <form method="post" class="tp-every" id="tp-every-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="branch" value="{{ branch }}"><input type="hidden" name="action" value="poster_every">
+      <label class="field-label" for="tp-every">{{ t('tpEvery') }}</label>
+      <div class="tp-row"><input type="number" id="tp-every" name="POSTER_EVERY" value="{{ poster_every }}" min="20" max="3600" step="10">
+        <button class="action small" type="submit">{{ t('btnSave') }}</button></div>
+    </form>
+    {% endif %}
+  </section>
 </div>
 
 <div class="card mt14" id="line-setup">

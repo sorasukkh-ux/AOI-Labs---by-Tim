@@ -72,6 +72,7 @@ COLLECTIONS = {
     "AOIMS_GRADER": [(["GRADER_ID"], True), (["BRANCH_ID"], False)],                                 # update 126
     "AOITS_GRADE": [(["GRADE_ID"], True), (["BRANCH_ID", "TEST_DATE"], False), (["ORD_ID"], False)],
     "AOITS_GRADEPHOTO": [(["GRADE_ID"], True)],
+    "AOITS_TVPOSTER": [(["POSTER_ID"], True), (["BRANCH_ID", "SEQ"], False)],                     # update 160
     "AOITS_GRADEGRAIN": [(["GRADE_ID"], True), (["BRANCH_ID", "SAMPLE"], False)],          # update 151
     "AOIMS_CHARLINE": [(["LINE_ID"], True), (["BRANCH_ID"], False)],                                 # update 131
     "AOITS_CHARLINE_TELE": [(["LINE_ID", "TEL_DATE"], False)],

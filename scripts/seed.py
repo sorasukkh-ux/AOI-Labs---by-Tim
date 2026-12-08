@@ -347,6 +347,9 @@ def seed(log=print, reset=False):
     merged = BuySellOrder.merge_take_home(SEED_USER)
     if merged:
         log("Take-home orders merged for %d milling order(s)" % merged)
+    from app.models import tv_poster                       # update 160: the hiring poster on Factory 1's TV, once
+    if tv_poster.seed_hiring(db):
+        log("Hiring poster added to the Factory 1 TV")
     if added:
         log("Seed data added: " + ", ".join("%s %d" % item for item in sorted(added.items())))
     else:

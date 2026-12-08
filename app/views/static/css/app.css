@@ -1928,3 +1928,13 @@ tr.bd-today td { background: #fdf2f8; }
 .loc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 0 12px; }
 .loc-table td .action.small { width: auto; margin: 0; white-space: nowrap; }
 .loc-table td.mono { font-family: ui-monospace, Menlo, Consolas, monospace; }
+
+/* update 160: TV posters on Milling Maintenance */
+.tp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin: 10px 0; }
+.tp-item { border: 1px solid var(--border, #e5e7eb); border-radius: 12px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.tp-item.off { opacity: .55; }
+.tp-thumb { width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #111; border-radius: 8px; }
+.tp-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.tp-row .action { width: auto; margin: 0; }
+.tp-sec input, .tp-every input[type=number] { width: 90px; }
+.tp-every { margin-top: 10px; }

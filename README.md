@@ -340,6 +340,14 @@ are kept in `AOITS_SYSLOG` (14 days), the checks in `AOITS_HEALTH` (7 days).
 customer's LINE when "Also send to the customer's LINE" is ticked (shown for customers linked to LINE); "Send to LINE
 only" sends without printing. The same public https address is needed as for the queue QR (update 47).
 
+## Posters on the TV (update 160, DB 1.86)
+
+Milling Maintenance > TV display > **Posters on the TV**: upload PNG / JPG / WebP pictures (1920 x 1080, at most 3 MB,
+10 per branch), name, seconds each (5-120), on / off, and how often they show (every 20-3600 s, default 60). The queue
+board, the price billboard and the prices + queue page show the posters that are on, full screen one after another,
+then go back (tap to close early); the TV reads the list again every 5 minutes. Seed adds Tim's hiring poster to
+Factory 1 once. New AOITS_TVPOSTER, AOIMS_SYSPARAM.SYSP_TVPOSTER_EVERY.
+
 ## USB printer: no more gibberish after the logo (update 159, DB 1.85)
 
 Update 154 wrote to the USB printer without blocking; the Linux printer driver then drops bytes in the middle of a

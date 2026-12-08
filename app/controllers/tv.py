@@ -58,6 +58,31 @@ def prices(branch):
                            data_url=url_for("tv.prices_data", branch=branch, key=request.args.get("key")))
 
 
+@bp.route("/<branch>/posters.json")
+def posters_json(branch):
+    """Update 160: the posters that are on, for the TV pages (they show them now and then)."""
+    from ..models import tv_poster
+    _check(branch)
+    key = request.args.get("key")
+    items = [{"id": p["POSTER_ID"], "seconds": p["SECONDS"], "name": p["NAME"],
+              "url": url_for("tv.poster_img", branch=branch, poster_id=p["POSTER_ID"], key=key, v=p["VER"])}
+             for p in tv_poster.posters(branch, True)]
+    resp = jsonify({"every": tv_poster.every(branch), "posters": items})
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
+@bp.route("/<branch>/poster/<poster_id>.img")
+def poster_img(branch, poster_id):
+    from flask import Response
+    from ..models import tv_poster
+    _check(branch)
+    pic = tv_poster.picture(branch, poster_id)
+    if not pic:
+        abort(404)
+    return Response(pic[0], mimetype=pic[1], headers={"Cache-Control": "public, max-age=86400"})
+
+
 COMBO_MODES = ("split", "rotate")
 
 

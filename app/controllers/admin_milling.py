@@ -88,6 +88,30 @@ def maintenance():
             else:
                 flash_ok("msgTvKey")
             return redirect(url_for("admin_milling.maintenance", branch=branch, _anchor="tv-display"))
+        if (request.form.get("action") or "").startswith("poster"):          # update 160: TV posters
+            from ..models import tv_poster
+            act, user = request.form.get("action"), current_user()["USER_ID"]
+            try:
+                if act == "poster_add":
+                    upload = request.files.get("POSTER_FILE")
+                    tv_poster.add(branch, request.form.get("POSTER_NAME") or (upload.filename if upload else ""),
+                                  upload.read() if upload else b"", request.form.get("POSTER_SECONDS"), user)
+                    flash_ok("tpAdded")
+                elif act == "poster_save":
+                    tv_poster.update(branch, request.form.get("POSTER_ID"), request.form.get("POSTER_NAME"),
+                                     request.form.get("ACTIVE_FLG") == "1", request.form.get("POSTER_SECONDS"), user)
+                    flash_ok("tpSaved")
+                elif act == "poster_del":
+                    tv_poster.delete(branch, request.form.get("POSTER_ID"))
+                    flash_ok("tpDeleted")
+                elif act == "poster_every":
+                    tv_poster.set_every(branch, request.form.get("POSTER_EVERY"), user)
+                    flash_ok("tpSaved")
+                else:
+                    abort(400)
+            except ValidationError as error:
+                flash_error(error)
+            return redirect(url_for("admin_milling.maintenance", branch=branch, _anchor="tv-posters"))
         if request.form.get("action") in ("bb_music", "bb_music_del"):     # update 106: the shop's own music file
             theme = request.form.get("BB_MUSIC_THEME")
             try:
@@ -130,7 +154,9 @@ def maintenance():
     combo_path = url_for("tv.combo", branch=branch, key=key) if key else None         # update 155: both on one TV
     music_files = bb_music.files(branch)                                            # update 106
     music_urls = {t: url_for("tv.music", branch=branch, theme=t, ext=f["ext"], key=key, v=f["ver"]) for t, f in music_files.items()} if key else {}
-    return render_template("admin/milling_maintenance.html", branch=branch, branches=maintainable_branches(), tv_link=tv_link,
+    from ..models import tv_poster
+    return render_template("admin/milling_maintenance.html", branch=branch, tv_posters=tv_poster.posters(branch),
+                           poster_every=tv_poster.every(branch), poster_max_mb=tv_poster.MAX_BYTES // (1024 * 1024), branches=maintainable_branches(), tv_link=tv_link,
                            tv_path=tv_path, bb_path=bb_path, combo_path=combo_path, bb=tv.bb_settings(branch), music_files=music_files, music_urls=music_urls, music_themes=bb_music.THEMES,
                            music_max_mb=bb_music.MAX_BYTES // (1024 * 1024), fmt_dt=lambda d: to_local(d).strftime("%d/%m/%Y %H:%M") if d else "", bb_prices={c: (Price.get(branch, c) or {}) for c in tv.PRICE_SKUS}, line=line_link.status(), line_events=line_link.recent(8),
                            webhook_path=url_for("line_api.webhook"),
@@ -148,6 +174,18 @@ def _queue_preview(branch):
         rows.append({"order": order, "customer": (Customer.find(order["CUST_CODE"]) or {}).get("CUST_NAME", order["CUST_CODE"]),
                      "minutes": slot["minutes"], "finish": slot["finish"], "receive": slot["receive"]})
     return rows
+
+
+@bp.route("/tv-poster/<poster_id>.img")
+@require("AD_MILLTIME")
+def tv_poster_img(poster_id):
+    """Update 160: the poster picture for the thumbnail on Milling Maintenance (signed in)."""
+    from flask import Response
+    from ..models import tv_poster
+    pic = tv_poster.picture(_branch_or_403(), poster_id)
+    if not pic:
+        abort(404)
+    return Response(pic[0], mimetype=pic[1], headers={"Cache-Control": "private, max-age=3600"})
 
 
 @bp.route("/line-poster")

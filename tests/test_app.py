@@ -7069,3 +7069,55 @@ class Update159(Base):
                 printing._write_usb(fifo, b"x" * 300000, timeout=1)
         finally:
             os.close(reader)                                          # the stuck writer ends with an error
+
+
+class Update160(Base):
+    """Posters on the TV: upload on Milling Maintenance, shown by the TV pages now and then; the hiring poster seeded."""
+
+    def test_posters(self):
+        import io as _io
+        from PIL import Image
+        self.login("admin")
+        self.client.get("/lang/en")
+        page = self.text("/admin/milling/maintenance?branch=factory2")
+        self.assertIn('id="tv-posters"', page)
+        buf = _io.BytesIO()
+        Image.new("RGB", (1920, 1080), (20, 120, 60)).save(buf, "PNG")
+        tok = self.token("/admin/milling/maintenance?branch=factory2")
+        r = self.client.post("/admin/milling/maintenance?branch=factory2", data={
+            "csrf_token": tok, "branch": "factory2", "action": "poster_add", "POSTER_NAME": "Hiring", "POSTER_SECONDS": "20",
+            "POSTER_FILE": (_io.BytesIO(buf.getvalue()), "hiring.png")}, content_type="multipart/form-data")
+        self.assertEqual(r.status_code, 302)
+        p = [x for x in self.db("AOITS_TVPOSTER") if x["BRANCH_ID"] == "factory2"][0]
+        self.assertEqual((p["NAME"], p["SECONDS"], p["MIME"], p["ACTIVE_FLG"]), ("Hiring", 20, "image/png", True))
+        r = self.client.post("/admin/milling/maintenance?branch=factory2", data={
+            "csrf_token": tok, "branch": "factory2", "action": "poster_add", "POSTER_FILE": (_io.BytesIO(b"not a picture"), "x.png")},
+            content_type="multipart/form-data")
+        self.assertEqual(len([x for x in self.db("AOITS_TVPOSTER") if x["BRANCH_ID"] == "factory2"]), 1)
+        self.assertEqual(self.client.get("/admin/milling/tv-poster/%s.img?branch=factory2" % p["POSTER_ID"]).mimetype, "image/png")
+        # the TV
+        self.post("/admin/milling/maintenance", {"branch": "factory2", "action": "tvkey"}, "/admin/milling/maintenance?branch=factory2")
+        with self.app.app_context():
+            from app.models import tv
+            key = tv.key_of("factory2")
+        tvc = self.app.test_client()
+        for path in ("/tv/factory2?key=", "/tv/factory2/prices?key=", "/tv/factory2/combo?key="):
+            self.assertIn("tv_poster.js", tvc.get(path + key).get_data(as_text=True))
+        d = tvc.get("/tv/factory2/posters.json?key=" + key).get_json()
+        self.assertEqual((d["every"], len(d["posters"]), d["posters"][0]["seconds"]), (60, 1, 20))
+        self.assertEqual(tvc.get(d["posters"][0]["url"]).mimetype, "image/png")
+        self.assertEqual(tvc.get("/tv/factory2/posters.json?key=wrong").status_code, 403)
+        # off -> not shown; every
+        self.post("/admin/milling/maintenance?branch=factory2", {"branch": "factory2", "action": "poster_save", "POSTER_ID": p["POSTER_ID"],
+                                                                 "POSTER_NAME": "Hiring", "POSTER_SECONDS": "15"}, "/admin/milling/maintenance?branch=factory2")
+        self.post("/admin/milling/maintenance?branch=factory2", {"branch": "factory2", "action": "poster_every", "POSTER_EVERY": "90"},
+                  "/admin/milling/maintenance?branch=factory2")
+        d = tvc.get("/tv/factory2/posters.json?key=" + key).get_json()
+        self.assertEqual((d["every"], d["posters"]), (90, []))
+        self.post("/admin/milling/maintenance?branch=factory2", {"branch": "factory2", "action": "poster_del", "POSTER_ID": p["POSTER_ID"]},
+                  "/admin/milling/maintenance?branch=factory2")
+        self.assertEqual([x for x in self.db("AOITS_TVPOSTER") if x["BRANCH_ID"] == "factory2"], [])
+
+    def test_hiring_seeded(self):
+        f1 = [x for x in self.db("AOITS_TVPOSTER") if x["BRANCH_ID"] == "factory1"]
+        self.assertEqual([(x["NAME"], x["ACTIVE_FLG"]) for x in f1], [("รับสมัครพนักงาน", True)])

@@ -42,5 +42,7 @@
   <div class="tvb-offline" id="tvb-offline" hidden>{{ text.tvbOffline.th }}</div>
 </div>
 <script src="{{ url_for('static', filename='js/tv.js') }}" defer></script>
+<div id="tv-posters" data-url="{{ url_for('tv.posters_json', branch=request.view_args.branch, key=request.args.get('key')) }}" hidden></div>
+<script src="{{ url_for('static', filename='js/tv_poster.js') }}"></script>
 </body>
 </html>

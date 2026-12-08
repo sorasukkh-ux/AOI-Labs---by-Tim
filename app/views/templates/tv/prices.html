@@ -174,5 +174,7 @@
 <script src="{{ url_for('static', filename='js/xmas_music.js') }}" defer></script>
 <script src="{{ url_for('static', filename='js/songkran_music.js') }}" defer></script>
 <script src="{{ url_for('static', filename='js/billboard.js') }}" defer></script>
+<div id="tv-posters" data-url="{{ url_for('tv.posters_json', branch=request.view_args.branch, key=request.args.get('key')) }}" hidden></div>
+<script src="{{ url_for('static', filename='js/tv_poster.js') }}"></script>
 </body>
 </html>
