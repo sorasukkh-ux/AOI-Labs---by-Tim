@@ -99,7 +99,7 @@ if [ "${1:-}" = "install-service" ]; then
   fi
   # update 163: speech to text (Whisper) on this server for the voice forms; AOI_STT=0 in .env skips it
   if ! grep -q '^AOI_STT=0' .env 2>/dev/null; then
-    STT_MODEL=$(grep -E '^AOI_STT_MODEL=' .env 2>/dev/null | cut -d= -f2); STT_MODEL=${STT_MODEL:-medium}
+    STT_MODEL=$(grep -E '^AOI_STT_MODEL=' .env 2>/dev/null | cut -d= -f2 || true); STT_MODEL=${STT_MODEL:-medium}
     echo "== Speech to text for the voice forms (Whisper $STT_MODEL; the first time downloads about 1.5 GB, please wait)"
     if "$PY" -m pip install --quiet --disable-pip-version-check -r requirements-voice.txt; then
       if "$PY" -c "from faster_whisper import WhisperModel; WhisperModel('$STT_MODEL', device='cpu', compute_type='int8')" >/dev/null 2>/tmp/aoi-stt.log; then

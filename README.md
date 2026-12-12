@@ -340,6 +340,12 @@ are kept in `AOITS_SYSLOG` (14 days), the checks in `AOITS_HEALTH` (7 days).
 customer's LINE when "Also send to the customer's LINE" is ticked (shown for customers linked to LINE); "Send to LINE
 only" sends without printing. The same public https address is needed as for the queue QR (update 47).
 
+## Install fix (update 164, DB 1.86)
+
+`bash start.sh install-service` from update 163 stopped silently after the printer line when `.env` had no
+`AOI_STT_MODEL` line (the script stops on any failing command, and grep finding nothing counts as one), so Whisper was
+not installed and the service was not restarted. Fixed.
+
 ## Speech to text on the NUC (update 163, DB 1.86)
 
 iPhone Safari's own speech recognition gave nothing back for Thai. Now the 🎤 records the voice and the AOI server turns
