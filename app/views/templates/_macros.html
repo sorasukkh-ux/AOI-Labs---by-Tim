@@ -23,3 +23,27 @@
   <a class="seg-tab{% if active == 'market' %} active{% endif %}" role="tab" aria-selected="{{ 'true' if active == 'market' else 'false' }}" href="{{ url_for('finance.market_source', branch=branch) }}" id="tab-btn-market">&#128200; {{ t('ptMarket') }}</a>
 </div>
 {% endmacro %}
+
+
+{# update 161: speak to fill a form (static/js/voice.js; the words are read by models/voice.py) #}
+{% macro voice_box(kind, form_id) %}
+<div class="voice-box" data-voice data-voice-kind="{{ kind }}" data-voice-form="{{ form_id }}" data-voice-url="{{ url_for('voice.parse') }}"
+     data-csrf="{{ csrf_token() }}" data-lang="{{ 'en-US' if lang == 'en' else 'th-TH' }}"
+     data-text='{{ {"listening": t("vcListening"), "stopped": t("vcStopped"), "noMic": t("vcNoMic"), "micDenied": t("vcMicDenied"), "working": t("vcWorking"), "filled": t("vcFilled"), "pickCustomer": t("vcPickCustomer"), "newCustomer": t("vcNewCustomer"), "server": t("errServer")}|tojson }}'>
+  <button type="button" class="action voice-open">&#127908; {{ t('vcOpen') }}</button>
+  <div class="voice-panel" hidden>
+    <div class="voice-mic-row">
+      <button type="button" class="voice-mic" aria-label="{{ t('vcMic') }}">&#127908;</button>
+      <span class="voice-status" role="status">{{ t('vcTapMic') }}</span>
+    </div>
+    <textarea class="voice-text" rows="3" maxlength="600" placeholder="{{ t('vcPh') }}"></textarea>
+    <p class="cap-note voice-hint">{{ t('vcHintMilling' if kind == 'milling' else 'vcHintCustomer') }}</p>
+    <div class="voice-btns">
+      <button type="button" class="action primary voice-fill">{{ t('vcFill') }}</button>
+      <button type="button" class="action voice-clear">{{ t('vcClear') }}</button>
+      <button type="button" class="action voice-close">{{ t('vcClose') }}</button>
+    </div>
+    <p class="login-error voice-error" role="alert"></p>
+  </div>
+</div>
+{% endmacro %}

@@ -1,0 +1,342 @@
+"""Update 161: fill Customer Registration and Milling Registration by voice.
+
+The phone turns speech into text (the browser's speech recognition, or the keyboard's mic). This module turns the
+text into form fields. By default it runs here, on the server, with simple rules for Thai and English
+(numbers spoken as words, sums, phone numbers, variety and service words), so no customer data leaves the mill.
+With AOI_VOICE_AI=1 in .env (and the AI key set) the text goes to the AI service first; the rules fill in
+anything it leaves out, and the rules alone are used if the AI service fails.
+
+Nothing is saved here: the page fills the fields and the operator checks them and saves as usual.
+"""
+import json
+import re
+import urllib.error
+import urllib.request
+
+from flask import current_app
+
+from .base import calc, clean_text, round_half_up
+from .customer import Customer, DELETED
+from .base import col, NO_ID
+from . import variety as var
+
+MAX_TEXT = 600
+KINDS = ("milling", "customer")
+
+# ---------- Thai numbers spoken as words ----------
+DIGITS = {"ศูนย์": 0, "หนึ่ง": 1, "เอ็ด": 1, "สอง": 2, "ยี่": 2, "สาม": 3, "สี่": 4, "ห้า": 5, "หก": 6, "เจ็ด": 7,
+          "แปด": 8, "เก้า": 9}
+MULT = {"สิบ": 10, "ร้อย": 100, "พัน": 1000, "หมื่น": 10000, "แสน": 100000}
+OPS = {"บวก": "+", "ลบ": "-", "คูณ": "*", "หาร": "/", "เปิดวงเล็บ": "(", "ปิดวงเล็บ": ")"}
+_WORD_RE = re.compile("|".join(sorted(list(DIGITS) + list(MULT) + ["จุด"], key=len, reverse=True)))
+_RUN_RE = re.compile("(?:(?:%s)\\s*)+" % _WORD_RE.pattern)
+THAI_DIGITS = str.maketrans("๐๑๒๓๔๕๖๗๘๙", "0123456789")
+
+
+def _words_value(run):
+    """'ยี่สิบแปด' -> '28', 'สองพันห้าร้อย' -> '2500', 'ศูนย์แปดหนึ่ง' -> '081' (digit by digit), 'ยี่สิบจุดห้า' -> '20.5'."""
+    words = _WORD_RE.findall(run)
+    if "จุด" in words:
+        cut = words.index("จุด")
+        whole, frac = words[:cut], words[cut + 1:]
+        left = _words_value("".join(whole)) if whole else "0"
+        right = "".join(str(DIGITS[w]) for w in frac if w in DIGITS)
+        return left + ("." + right if right else "")
+    if not any(w in MULT for w in words):
+        return "".join(str(DIGITS[w]) for w in words)          # phone numbers and codes: digit by digit
+    total, current = 0, None
+    for w in words:
+        if w in DIGITS:
+            current = DIGITS[w]
+        else:
+            total += (1 if current is None else current) * MULT[w]
+            current = None
+    return str(total + (current or 0))
+
+
+KEEP_WORDS = sorted(("สามารถ", "สามี", "สามเณร", "สามแยก", "พันธุ์", "พันธ์", "พันธ", "พันตรี", "พันเอก", "พันโท", "ร้อยเอ็ด",
+                     "ร้อยตรี", "ร้อยเอก", "ร้อยโท", "ห้าม", "ห้าง", "เก้าอี้", "ยี่ห้อ", "ยี่สุ่น", "หกล้ม", "แสนดี", "แสนสุข",
+                     "หนึ่งฤทัย", "สองแคว", "จุดรับ", "จุดหมาย"), key=len, reverse=True)
+
+
+def _number_run(m):
+    run = m.group(0)
+    words = _WORD_RE.findall(run)
+    if not any(w in DIGITS for w in words) and words not in (["สิบ"], ["ร้อย"], ["พัน"]):
+        return run                                         # a lone แสน / หมื่น / จุด is a word (a name), not a number
+    if words[0] == "ยี่" and (len(words) == 1 or words[1] != "สิบ"):
+        return run
+    trail = " " if run.endswith(" ") else ""
+    return " " + _words_value(run) + " " + trail
+
+
+def normalize(text):
+    """Thai digits and number words to digits, spoken sums to + - * /, and tidy spaces."""
+    text = (text or "").translate(THAI_DIGITS).replace(",", "")
+    keep = {}
+    for i, word in enumerate(KEEP_WORDS):                # words that only look like numbers (สามารถ, พันธุ์, ร้อยเอ็ด …)
+        if word in text:
+            mark = chr(0xE000 + i)
+            keep[mark] = word
+            text = text.replace(word, mark)
+    text = _RUN_RE.sub(_number_run, text)
+    for mark, word in keep.items():
+        text = text.replace(mark, word)
+    for word, op in OPS.items():
+        text = text.replace(word, " %s " % op)
+    for pattern, op in ((r"\bdivided\s+by\b", "/"), (r"\btimes\b", "*"), (r"\bplus\b", "+"), (r"\bminus\b", "-")):
+        text = re.sub(pattern, " %s " % op, text, flags=re.I)
+    text = re.sub(r"(?<=\d)\s*[x×]\s*(?=\d)", " * ", text)
+    text = re.sub(r"[ \t]+", " ", text).strip()
+    return text
+
+
+# ---------- small helpers ----------
+EXPR = r"\(?\s*\d+(?:\.\d+)?(?:\s*[-+*/]\s*\(?\s*\d+(?:\.\d+)?\s*\)?)*\s*\)?"
+KG = r"(?:กิโลกรัม|กิโล|กก\.?|kg|kilo(?:gram)?s?)"
+KM = r"(?:กิโลเมตร|กม\.?|km)"
+
+
+def _value(expr):
+    """The number of a spoken amount or sum, as text without trailing zeros; None if it is not a sum."""
+    try:
+        value = calc(expr.strip())
+    except (ValueError, ZeroDivisionError):
+        return None
+    if value < 0:
+        return None
+    value = round_half_up(value, 2)
+    return ("%.2f" % value).rstrip("0").rstrip(".")
+
+
+def _take(pattern, text, flags=re.I):
+    """Finds the pattern, returns (match, text with the match blanked out)."""
+    m = re.search(pattern, text, flags)
+    if not m:
+        return None, text
+    return m, text[:m.start()] + " " + text[m.end():]
+
+
+def _phone(text):
+    """A Thai mobile number anywhere in the text (081 234 5678, 081-234-5678, +66 81 234 5678)."""
+    m = re.search(r"(?:\+?\s*66[\s-]*|0)(?:\d[\s-]*){8,9}", text)
+    if not m:
+        return None, text
+    digits = re.sub(r"\D", "", m.group(0))
+    if digits.startswith("66"):
+        digits = "0" + digits[2:]
+    if not (len(digits) in (9, 10) and digits.startswith("0")):
+        return None, text
+    pretty = "%s-%s-%s" % (digits[:3], digits[3:6], digits[6:]) if len(digits) == 10 else digits
+    return pretty, text[:m.start()] + " " + text[m.end():]
+
+
+VARIETY_WORDS = ((var.JASMINE, r"หอมมะลิ|มะลิ|ข้าวหอม|jasmine|hom ?mali"),
+                 (var.GLUTINOUS, r"ข้าวเหนียว|เหนียว|glutinous|sticky"),
+                 (var.WHITE, r"ข้าวขาว|ข้าวเจ้า|white rice|\bwhite\b"))
+NAME_STOP = (r"เบอร์|โทร|ข้าว|หอมมะลิ|มะลิ|เหนียว|ที่อยู่|บ้านเลขที่|หมู่|ตำบล|อำเภอ|จังหวัด|ไลน์|line|ระยะ|ส่ง\s*(?:ถึง|ที่)?\s*บ้าน|"
+             r"จัดส่ง|รับเอง|มารับ|น้ำหนัก|ด่วน|ไม่รีบ|phone|tel|mobile|address|jasmine|glutinous|sticky|white|deliver|\d")
+NAME_PREFIX = r"^\s*(?:ลูกค้า\s*ชื่อ|ลูกค้า|ชื่อ|customer(?:\s+name)?|name)\s*[:]?\s*"
+TITLES = r"^(?:นางสาว|น\.ส\.|นาย|นาง|คุณ|ลุง|ป้า|พี่|แม่|พ่อ|mr\.?|mrs\.?|ms\.?)\s*"
+
+
+def _name(text):
+    """The name: what is said first, before the phone number, address or order words."""
+    text = re.sub(NAME_PREFIX, "", text, flags=re.I)
+    m = re.search(NAME_STOP, text, re.I)
+    name = (text[:m.start()] if m else text).strip(" ,.-:")
+    return clean_text(name, 200) if len(name) >= 2 else ""
+
+
+def _squash(text):
+    return re.sub(r"\s+", "", (text or "")).lower()
+
+
+def match_customers(name, mobile, limit=5):
+    """Customers matching the spoken phone number (best) or name. Name match ignores spaces and titles
+    ('นายสมชายใจดี' finds 'สมชาย ใจดี')."""
+    digits = re.sub(r"\D", "", mobile or "")
+    plain = _squash(re.sub(TITLES, "", (name or "").strip(), flags=re.I))
+    if not digits and len(plain) < 2:
+        return []
+    by_phone, by_name = [], []
+    for c in col(Customer.COL).find({"CUST_STATUS": {"$ne": DELETED}}, NO_ID).sort([("CUST_NAME", 1)]):
+        if digits and re.sub(r"\D", "", c.get("MOBILE_NO") or "") == digits:
+            by_phone.append(c)
+            continue
+        cname = _squash(re.sub(TITLES, "", (c.get("CUST_NAME") or "").strip(), flags=re.I))
+        if len(plain) >= 2 and cname and (plain in cname or (len(cname) >= 3 and cname in plain)):
+            by_name.append(c)
+    return (by_phone or by_name)[:limit]
+
+
+# ---------- the rules ----------
+def rules_customer(text):
+    fields = {}
+    mobile, text = _phone(text)
+    if mobile:
+        fields["MOBILE_NO"] = mobile
+    m, text = _take(r"(?:ไลน์\s*ไอดี|ไอดี\s*ไลน์|ไลน์|line\s*id|line)\s*[:]?\s*(@?[A-Za-z0-9._-]{2,50})", text)
+    if m:
+        fields["LINE_ID"] = m.group(1)
+    m, text = _take(r"(?:ระยะทาง|ระยะ|ห่าง(?:\s*จาก\s*โรงสี)?|distance)\s*(\d+(?:\.\d+)?)\s*%s?" % r"(?:กิโลเมตร|กิโล|กม\.?|km)", text)
+    if not m:
+        m, text = _take(r"(\d+(?:\.\d+)?)\s*%s" % KM, text)
+    if m:
+        fields["DISTANCE_KM"] = m.group(1)
+    m = re.search(r"(?:ที่อยู่|address)\s*[:]?\s*|(?=บ้านเลขที่|บ้าน|หมู่|ม\.\s*\d|ตำบล|ต\.|อำเภอ|อ\.|จังหวัด|จ\.)", text, re.I)
+    if m:
+        address = text[m.end():].strip(" ,.-:")
+        address = re.sub(r"\s+", " ", address)
+        if len(address) >= 2:
+            fields["ADDRESS"] = clean_text(address, 200)
+        text = text[:m.start()]
+    name = _name(text)
+    if name:
+        fields["CUST_NAME"] = name
+    return fields
+
+
+def rules_milling(text):
+    fields, info = {}, {}
+    mobile, text = _phone(text)
+    if mobile:
+        info["mobile"] = mobile
+    # distance before kilos: "ระยะ 5 กิโล" is km, "500 กิโล" is kg
+    m, text = _take(r"(?:ระยะทาง|ระยะ|ห่าง|distance)\s*(\d+(?:\.\d+)?)\s*(?:กิโลเมตร|กิโล|กม\.?|km)?", text)
+    if not m:
+        m, text = _take(r"(\d+(?:\.\d+)?)\s*%s" % KM, text)
+    if m:
+        fields["DELIVERY_DISTANCE"] = m.group(1)
+    m, text = _take(r"(?:ที่อยู่|address)\s*[:]?\s*(.+?)(?=ระยะ|เบอร์|โทร|ข้าว|รำ|ปลาย|ด่วน|$)", text)
+    if m and len(m.group(1).strip()) >= 2:
+        fields["DELIVERY_ADDRESS"] = clean_text(m.group(1).strip(" ,.-:"), 200)
+    for name, pattern in (("BRAN_ORDER", r"รำ(?:ข้าว)?|bran"), ("BROKE_ORDER", r"ปลาย(?:ข้าว)?|broken(?: rice)?")):
+        m, text = _take(r"(?:%s)\s*(?:เอา|ซื้อ|รับ|ด้วย|take)?\s*(%s)\s*%s?" % (pattern, EXPR, KG), text)
+        if m and _value(m.group(1)) is not None:
+            fields[name] = _value(m.group(1))
+    # the sack count is not the paddy weight: take it out so it is not read as kilos
+    _m, text = _take(r"(\d+)\s*(?:กระสอบ|กส\.?|sacks?)", text)
+    m, text = _take(r"(?:ข้าวเปลือก|เปลือก|น้ำหนัก|ชั่ง(?:ได้)?|paddy|weight)\s*(?:ได้)?\s*(%s)\s*%s?" % (EXPR, KG), text)
+    if not m:
+        m, text = _take(r"(%s)\s*%s" % (EXPR, KG), text)
+    if m and _value(m.group(1)) is not None:
+        fields["REGIST_PADDY"] = _value(m.group(1))
+    for code, pattern in VARIETY_WORDS:
+        if re.search(pattern, text, re.I):
+            fields["RICE_VARIETY"] = code
+            break
+    if re.search(r"ส่ง\s*(?:ถึง|ที่)?\s*บ้าน|จัดส่ง|ไปส่ง|ส่งให้|เดลิเวอรี่|deliver", text, re.I):
+        fields["ORDER_TYPE"] = "D"
+    elif re.search(r"รับเอง|มารับ|เอากลับเอง|รอรับ|take ?away|pick ?up", text, re.I):
+        fields["ORDER_TYPE"] = "T"
+    if re.search(r"ไม่ด่วน|ไม่รีบ|not urgent", text, re.I):
+        fields["MILL_PRIORITY"] = "L"
+    elif re.search(r"ด่วนมาก|ด่วนที่สุด|ด่วนสุด|very urgent", text, re.I):
+        fields["MILL_PRIORITY"] = "U"
+    elif re.search(r"ด่วน|urgent", text, re.I):
+        fields["MILL_PRIORITY"] = "H"
+    if "REGIST_PADDY" not in fields:                     # "หอมมะลิ 500": a lone number left is the paddy
+        rest = [x for x in re.findall(EXPR, text) if _value(x) is not None]
+        if len(rest) == 1:
+            fields["REGIST_PADDY"] = _value(rest[0])
+    info["name"] = _name(text)
+    return fields, info
+
+
+# ---------- optional AI ----------
+AI_FIELDS = {"customer": ("CUST_NAME", "MOBILE_NO", "ADDRESS", "DISTANCE_KM", "LINE_ID"),
+             "milling": ("CUST_NAME", "MOBILE_NO", "RICE_VARIETY", "REGIST_PADDY", "BRAN_ORDER", "BROKE_ORDER",
+                         "ORDER_TYPE", "DELIVERY_ADDRESS", "DELIVERY_DISTANCE", "MILL_PRIORITY")}
+
+
+def ai_enabled():
+    config = current_app.config
+    return bool(config.get("AI_API_KEY")) and bool(config.get("VOICE_AI"))
+
+
+def _ai(text, kind):
+    """Asks the AI service to sort the text into the fields. Returns a dict, or None when it is off or fails."""
+    if not ai_enabled():
+        return None
+    config = current_app.config
+    system = ("You turn what a rice-mill operator said (Thai or English, from speech recognition, may have errors) into form "
+              "fields. Reply with one JSON object only, no other text. Keys (leave out what was not said): %s. "
+              "CUST_NAME: the customer's name as said. MOBILE_NO: Thai mobile as 0XX-XXX-XXXX. RICE_VARIETY: HM jasmine "
+              "(หอมมะลิ), WH white (ข้าวขาว/ข้าวเจ้า), GL glutinous (ข้าวเหนียว). REGIST_PADDY, BRAN_ORDER (รำ), BROKE_ORDER "
+              "(ปลายข้าว): kilograms as a number; work out spoken sums. Sacks (กระสอบ) are not kilograms: leave REGIST_PADDY "
+              "out if only sacks were said. ORDER_TYPE: D delivery (ส่งบ้าน), T customer takes it (รับเอง). DISTANCE_KM / "
+              "DELIVERY_DISTANCE: km. MILL_PRIORITY: U very urgent, H urgent, L not urgent. Never invent values."
+              % ", ".join(AI_FIELDS[kind]))
+    body = {"model": config["AI_MODEL"], "max_tokens": 300, "system": system, "messages": [{"role": "user", "content": text}]}
+    req = urllib.request.Request(config["AI_API_URL"], data=json.dumps(body).encode("utf-8"), method="POST",
+                                 headers={"content-type": "application/json", "x-api-key": config["AI_API_KEY"],
+                                          "anthropic-version": "2023-06-01"})
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            reply = json.loads(resp.read().decode("utf-8"))
+        answer = "".join(p.get("text", "") for p in reply.get("content", []) if p.get("type") == "text")
+        data = json.loads(answer[answer.index("{"):answer.rindex("}") + 1])
+    except (urllib.error.URLError, TimeoutError, ValueError, KeyError) as error:
+        current_app.logger.warning("Voice AI call failed: %s", error)
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def _clean_ai(data, kind):
+    """Only known keys, with values checked like the rules' own."""
+    out = {}
+    for key in AI_FIELDS[kind]:
+        value = data.get(key)
+        if value in (None, ""):
+            continue
+        value = str(value).strip()
+        if key in ("REGIST_PADDY", "BRAN_ORDER", "BROKE_ORDER", "DISTANCE_KM", "DELIVERY_DISTANCE"):
+            value = _value(value)
+        elif key == "MOBILE_NO":
+            value, _rest = _phone(value)
+        elif key == "RICE_VARIETY":
+            value = value.upper() if value.upper() in var.VARIETIES else None
+        elif key == "ORDER_TYPE":
+            value = value.upper() if value.upper() in ("D", "T") else None
+        elif key == "MILL_PRIORITY":
+            value = value.upper() if value.upper() in ("U", "H", "M", "L") else None
+        else:
+            value = clean_text(value, 200) or None
+        if value:
+            out[key] = value
+    return out
+
+
+# ---------- entry point ----------
+def _customer_json(c):
+    from . import phone
+    return {"code": c["CUST_CODE"], "name": c["CUST_NAME"], "mobile": phone.of(c), "line": c.get("LINE_ID") or "",
+            "address": c.get("ADDRESS") or "", "distance": c.get("DISTANCE_KM")}
+
+
+def parse(text, kind):
+    """What was said -> {"text", "fields", "customers", "by"}. For milling, `customers` are the matches of the
+    spoken name / phone (one match: the page picks it)."""
+    kind = kind if kind in KINDS else "milling"
+    said = clean_text(text, MAX_TEXT)
+    norm = normalize(said)
+    by = "rules"
+    if kind == "customer":
+        fields = rules_customer(norm)
+        info = {}
+    else:
+        fields, info = rules_milling(norm)
+    ai = _ai(said, kind)
+    if ai is not None:
+        by = "ai"
+        cleaned = _clean_ai(ai, kind)
+        if kind == "milling":
+            info["name"] = cleaned.pop("CUST_NAME", None) or info.get("name")
+            info["mobile"] = cleaned.pop("MOBILE_NO", None) or info.get("mobile")
+        fields.update(cleaned)
+    result = {"text": norm, "fields": fields, "by": by, "customers": []}
+    if kind == "milling":
+        result["customers"] = [_customer_json(c) for c in match_customers(info.get("name"), info.get("mobile"))]
+        result["name"], result["mobile"] = info.get("name") or "", info.get("mobile") or ""
+    return result

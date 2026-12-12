@@ -1,10 +1,11 @@
 {% extends "base.html" %}
-{% from "_macros.html" import page_head %}
+{% from "_macros.html" import page_head, voice_box %}
 {% block content %}
 <div id="tab-service">
 {{ page_head(None, url_for('home.index', g='SV')) }}
 
 <div class="card mb14" id="reg-customer-card">
+  {% if editable %}{{ voice_box('milling', 'reg-form') }}{% endif %}
   <div class="row-inline">
     <label class="field-label" for="reg-scan">{{ t('scanQR') }}</label>
     <input type="text" id="reg-scan" data-scan placeholder="{{ t('customerIdPh') }}" autocapitalize="characters" spellcheck="false" autocomplete="off">
@@ -216,4 +217,5 @@
 </div>
 {% endblock %}
 {% block scripts %}<script src="{{ url_for('static', filename='js/register.js') }}" defer></script>
+<script src="{{ url_for('static', filename='js/voice.js') }}" defer></script>
 <script src="{{ url_for('static', filename='js/buysell.js') }}" defer></script>{% endblock %}

@@ -105,6 +105,8 @@
       if (r.exact && list.length) choose(list[0]); else renderResults(list);
     });
   }
+  // update 161: the voice form (voice.js) picks the customer it heard, or lists the matches
+  window.AOIRegister = { choose: choose, results: function (list, name) { if (name) nameInput.value = name; renderResults(list); } };
   scanInput.addEventListener("change", scan);
   scanInput.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); scan(); } });
 

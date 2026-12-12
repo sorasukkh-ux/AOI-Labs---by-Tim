@@ -2,7 +2,7 @@
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 
 from ..i18n import t
-from ..models.base import ValidationError
+from ..models.base import ValidationError, clean_text
 from ..models.customer import Customer
 from ..models.milling_order import MillingOrder
 from ..security import can, current_user, maintainable_branches, operating_branch, require, safe_next
@@ -130,7 +130,8 @@ def customer_new():
             return _page("new", None, request.form)
         flash_ok("custRegistered", code=customer["CUST_CODE"], name=customer["CUST_NAME"])
         return _after_save(customer, new=True)
-    return _page("new", None, {})
+    # update 161: from the voice form on Milling Registration - the name and phone that were heard
+    return _page("new", None, {"CUST_NAME": clean_text(request.args.get("name"), 200), "MOBILE_NO": clean_text(request.args.get("mobile"), 20)})
 
 
 @bp.route("/<code>", methods=["GET", "POST"])

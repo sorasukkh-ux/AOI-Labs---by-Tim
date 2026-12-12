@@ -1938,3 +1938,18 @@ tr.bd-today td { background: #fdf2f8; }
 .tp-row .action { width: auto; margin: 0; }
 .tp-sec input, .tp-every input[type=number] { width: 90px; }
 .tp-every { margin-top: 10px; }
+
+/* update 161: speak to fill a form */
+.voice-box { margin-bottom: 12px; }
+.voice-box .voice-open { width: 100%; font-size: 17px; }
+.voice-panel { margin-top: 10px; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-sunken); }
+.voice-mic-row { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.voice-mic { width: 72px; height: 72px; flex: 0 0 72px; border-radius: 50%; border: 2px solid var(--accent); background: var(--accent-bg);
+  font-size: 34px; line-height: 1; cursor: pointer; }
+.voice-mic.on { background: var(--pink-bg); border-color: var(--pink-text); animation: voice-pulse 1.2s ease-in-out infinite; }
+@keyframes voice-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(190, 24, 93, 0.45); } 50% { box-shadow: 0 0 0 12px rgba(190, 24, 93, 0); } }
+.voice-status { color: var(--text-secondary); font-size: 15px; }
+.voice-text { width: 100%; box-sizing: border-box; font-size: 17px; min-height: 84px; resize: vertical; }
+.voice-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.voice-btns .action { flex: 1 1 auto; width: auto; }
+.voice-filled { outline: 2px solid var(--ok-text); background: var(--ok-bg) !important; }

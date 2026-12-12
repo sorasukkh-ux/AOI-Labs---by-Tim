@@ -41,6 +41,8 @@ class Config:
     AI_API_KEY = os.environ.get("AOI_AI_API_KEY", "").strip()
     AI_MODEL = os.environ.get("AOI_AI_MODEL", "claude-sonnet-4-5").strip()
     AI_API_URL = os.environ.get("AOI_AI_API_URL", "https://api.anthropic.com/v1/messages").strip()
+    # update 161: voice forms also ask the AI service to sort the words into fields (sends what was said, names included)
+    VOICE_AI = os.environ.get("AOI_VOICE_AI", "0").strip().lower() in ("1", "true", "yes", "on")
 
     # Financial > Market prices: the Thai Rice Millers Association price page (its newest Pricerice*.pdf report).
     # update 54: the browser asks every time whether a script / style changed (304 when not), so an iPad never keeps

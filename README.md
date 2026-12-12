@@ -340,6 +340,26 @@ are kept in `AOITS_SYSLOG` (14 days), the checks in `AOITS_HEALTH` (7 days).
 customer's LINE when "Also send to the customer's LINE" is ticked (shown for customers linked to LINE); "Send to LINE
 only" sends without printing. The same public https address is needed as for the queue QR (update 47).
 
+## Speak to fill in (update 161, DB 1.86)
+
+Operators found typing on the phone slow. **Customer Registration** (new / edit) and **Milling Registration** now have a
+**🎤 Speak to fill in** button:
+
+1. Tap it, tap the big mic and say everything in one go, e.g. *"นายสมชาย ใจดี เบอร์ 081 234 5678 ข้าวหอมมะลิ 28 คูณ 2 บวก 5 กิโล
+   รำ 10 กิโล ส่งถึงบ้าน ระยะ 5 กิโล ด่วน"*. The words appear in the box and can be corrected.
+2. Tap **Fill in**. The fields are filled and turn green; on Milling Registration the customer is picked by phone number
+   or name (several matches: pick from the list; none: *Register customer* opens with the name and phone already in).
+3. Check, then Review / Save as usual. Nothing is saved by the voice step.
+
+- Speech to text is done by the phone's browser (Safari / Chrome, needs internet). If the page cannot listen, the box says
+  so and the keyboard's mic can be used to speak into it.
+- The words are read on the AOI server by rules (`app/models/voice.py`): Thai number words and sums (ยี่สิบแปดคูณสอง),
+  phone numbers, variety words, kilos, bran (รำ) / broken (ปลาย), delivery (ส่งบ้าน / รับเอง), distance, urgency (ด่วน).
+  Sacks (กระสอบ) are not taken as kilos.
+- Optional: `AOI_VOICE_AI=1` in `.env` (with `AOI_AI_API_KEY`) also asks the AI service to read the words. This sends
+  what was said, names and phone numbers included; default 0 keeps everything on the server.
+- New: `POST /voice/parse` (models/voice.py, controllers/voice.py, static/js/voice.js, macro `voice_box`). No DB change.
+
 ## Posters on the TV (update 160, DB 1.86)
 
 Milling Maintenance > TV display > **Posters on the TV**: upload PNG / JPG / WebP pictures (1920 x 1080, at most 3 MB,

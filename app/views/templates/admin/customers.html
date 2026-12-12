@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import page_head %}
+{% from "_macros.html" import page_head, voice_box %}
 {% block content %}
 <div id="tab-customer">
 {{ page_head(None, next_url or url_for('home.index', g='AD')) }}
@@ -51,6 +51,7 @@
   {% endif %}
   {% endif %}
 
+  {% if mode != 'view' %}{{ voice_box('customer', 'cust-form') }}{% endif %}
   <form method="post" autocomplete="off" id="cust-form" data-mode="{{ mode }}" data-check-url="{{ url_for('admin_customers.customer_check') }}"
         data-code="{{ customer.CUST_CODE if customer and mode != 'new' else '' }}"
         data-text='{{ {"title": t("custConfirmTitle") if mode == "new" else t("custConfirmEditTitle"), "note": t("custConfirmNote"), "name": t("custNameLabel"), "phone": t("fieldPhone"), "address": t("fieldAddress"), "distance": t("fieldDistance"), "line": t("fieldLineId"), "dup": t("custErrDupName"), "required": t("custErrRequired"), "server": t("errServer")}|tojson }}'>
@@ -150,4 +151,5 @@
 {% endif %}
 </div>
 {% endblock %}
-{% block scripts %}<script src="{{ url_for('static', filename='js/customers.js') }}" defer></script>{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/customers.js') }}" defer></script>
+<script src="{{ url_for('static', filename='js/voice.js') }}" defer></script>{% endblock %}

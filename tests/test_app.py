@@ -7121,3 +7121,78 @@ class Update160(Base):
     def test_hiring_seeded(self):
         f1 = [x for x in self.db("AOITS_TVPOSTER") if x["BRANCH_ID"] == "factory1"]
         self.assertEqual([(x["NAME"], x["ACTIVE_FLG"]) for x in f1], [("รับสมัครพนักงาน", True)])
+
+
+class Update161(Base):
+    """Speak to fill Customer Registration and Milling Registration: spoken words -> fields (rules on the server)."""
+
+    def test_normalize_and_rules(self):
+        from app.models import voice
+        n = voice.normalize("ข้าวหอมมะลิ ยี่สิบแปดคูณสองบวกห้า กิโล รำ สิบ กิโล")
+        self.assertIn("28 * 2 + 5", n)
+        self.assertEqual(voice.normalize("สองพันห้าร้อย").strip(), "2500")
+        self.assertEqual(voice.normalize("ยี่สิบจุดห้า").strip(), "20.5")
+        self.assertEqual(voice.normalize("ศูนย์แปดหนึ่ง").strip(), "081")
+        self.assertEqual(voice.normalize("สามารถ แสนดี พันธุ์ข้าว ร้อยเอ็ด"), "สามารถ แสนดี พันธุ์ข้าว ร้อยเอ็ด")
+        fields, info = voice.rules_milling(voice.normalize(
+            "นายสมชาย ใจดี เบอร์ 081 234 5678 ข้าวหอมมะลิ ยี่สิบแปดคูณสองบวกห้า กิโล รำ 10 กิโล ปลาย 5 ส่งถึงบ้าน ระยะ 7 กิโล ด่วนมาก"))
+        self.assertEqual(fields, {"REGIST_PADDY": "61", "BRAN_ORDER": "10", "BROKE_ORDER": "5", "RICE_VARIETY": "HM",
+                                  "ORDER_TYPE": "D", "DELIVERY_DISTANCE": "7", "MILL_PRIORITY": "U"})
+        self.assertEqual((info["name"], info["mobile"]), ("นายสมชาย ใจดี", "081-234-5678"))
+        fields, _ = voice.rules_milling(voice.normalize("ข้าวเหนียว 20 กระสอบ รับเอง"))
+        self.assertEqual(fields, {"RICE_VARIETY": "GL", "ORDER_TYPE": "T"})          # sacks are not kilos
+        fields, _ = voice.rules_milling(voice.normalize("jasmine 28 times 2 plus 5 kilos deliver"))
+        self.assertEqual((fields["REGIST_PADDY"], fields["RICE_VARIETY"], fields["ORDER_TYPE"]), ("61", "HM", "D"))
+        c = voice.rules_customer(voice.normalize("ชื่อ นายสมชาย ใจดี เบอร์โทร ศูนย์แปดหนึ่ง สองสามสี่ ห้าหกเจ็ดแปด ไลน์ somchai99 "
+                                                 "บ้านหนองเรือ หมู่ 8 ต.สาวะถี ระยะ 12 กิโล"))
+        self.assertEqual(c, {"CUST_NAME": "นายสมชาย ใจดี", "MOBILE_NO": "081-234-5678", "LINE_ID": "somchai99",
+                             "ADDRESS": "บ้านหนองเรือ หมู่ 8 ต.สาวะถี", "DISTANCE_KM": "12"})
+
+    def test_parse_route_milling(self):
+        self.login("somchai.k", "factory1")
+        page = self.text("/service/milling/new")
+        self.assertIn("data-voice-kind=\"milling\"", page)
+        self.assertIn("voice.js", page)
+        tok = self.token("/service/milling/new")
+        r = self.client.post("/voice/parse", data={"csrf_token": tok, "kind": "milling",
+                                                   "text": "อรุณ พงษ์ไพร ข้าวขาว ห้าร้อย กิโล"}).get_json()
+        self.assertTrue(r["ok"])
+        self.assertEqual([c["code"] for c in r["customers"]], ["C261001001"])          # name without the space
+        self.assertEqual((r["fields"]["REGIST_PADDY"], r["fields"]["RICE_VARIETY"]), ("500", "WH"))
+        r = self.client.post("/voice/parse", data={"csrf_token": tok, "kind": "milling", "text": "เบอร์ 089 876 5432 หอมมะลิ 300"}).get_json()
+        self.assertEqual([c["code"] for c in r["customers"]], ["C261001002"])          # by phone
+        r = self.client.post("/voice/parse", data={"csrf_token": tok, "kind": "milling", "text": "  "})
+        self.assertEqual(r.status_code, 422)
+        self.assertEqual(self.client.post("/voice/parse", data={"kind": "milling", "text": "x"}).status_code, 400)   # no CSRF token
+
+    def test_parse_route_customer_and_rights(self):
+        self.login("wanida.s")                                   # account: no customer registration
+        tok = self.token("/")
+        self.assertEqual(self.client.post("/voice/parse", data={"csrf_token": tok, "kind": "customer", "text": "สมชาย"}).status_code, 403)
+        self.logout()
+        self.login("admin")
+        page = self.text("/admin/customers/new?name=%E0%B8%AA%E0%B8%A1%E0%B8%8A%E0%B8%B2%E0%B8%A2&mobile=081-111-2222")
+        self.assertIn('data-voice-kind="customer"', page)
+        self.assertIn('value="สมชาย"', page)
+        self.assertIn('value="081-111-2222"', page)
+        tok = self.token("/admin/customers/new")
+        r = self.client.post("/voice/parse", data={"csrf_token": tok, "kind": "customer",
+                                                   "text": "นางสาวมาลี ดีงาม เบอร์ 0891112222 หมู่ 3 ต.บ้านเป็ด"}).get_json()
+        self.assertEqual(r["fields"], {"CUST_NAME": "นางสาวมาลี ดีงาม", "MOBILE_NO": "089-111-2222", "ADDRESS": "หมู่ 3 ต.บ้านเป็ด"})
+        self.assertNotIn('data-voice-kind', self.text("/admin/customers/C261001001"))    # view mode: no voice box
+
+    def test_ai_used_when_turned_on(self):
+        from app.models import voice
+        self.app.config.update(AI_API_KEY="k", VOICE_AI=True)
+        reply = {"content": [{"type": "text", "text": '{"CUST_NAME": "อรุณ", "REGIST_PADDY": "28*2", "RICE_VARIETY": "gl", "ORDER_TYPE": "X"}'}]}
+        fake = mock.MagicMock()
+        fake.__enter__.return_value.read.return_value = json.dumps(reply).encode()
+        with self.app.app_context(), mock.patch("app.models.voice.urllib.request.urlopen", return_value=fake):
+            r = voice.parse("อรุณ ข้าวเหนียว 56 กิโล", "milling")
+        self.assertEqual(r["by"], "ai")
+        self.assertEqual((r["fields"]["REGIST_PADDY"], r["fields"]["RICE_VARIETY"]), ("56", "GL"))
+        self.assertNotIn("ORDER_TYPE", r["fields"])
+        self.assertEqual([c["code"] for c in r["customers"]], ["C261001001"])
+        with self.app.app_context(), mock.patch("app.models.voice.urllib.request.urlopen", side_effect=TimeoutError()):
+            r = voice.parse("อรุณ ข้าวเหนียว 56 กิโล", "milling")
+        self.assertEqual((r["by"], r["fields"]["REGIST_PADDY"]), ("rules", "56"))
