@@ -340,6 +340,12 @@ are kept in `AOITS_SYSLOG` (14 days), the checks in `AOITS_HEALTH` (7 days).
 customer's LINE when "Also send to the customer's LINE" is ticked (shown for customers linked to LINE); "Send to LINE
 only" sends without printing. The same public https address is needed as for the queue QR (update 47).
 
+## Speech to text fix (update 165, DB 1.86)
+
+On the NUC every recording failed with `open() got an unexpected keyword argument 'metadata_errors'`: faster-whisper's
+audio reader uses an option that the newer PyAV it installed no longer has. AOI now reads the recording itself with
+PyAV (16 kHz mono) and hands Whisper the samples (`stt._decode`).
+
 ## Install fix (update 164, DB 1.86)
 
 `bash start.sh install-service` from update 163 stopped silently after the printer line when `.env` had no

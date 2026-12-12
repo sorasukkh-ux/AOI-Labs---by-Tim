@@ -74,6 +74,30 @@ def preload():
         threading.Thread(target=_load, daemon=True).start()
 
 
+def _decode(path):
+    """Update 165: the recording -> 16 kHz mono float samples, read here with PyAV. faster-whisper's own reader passes
+    metadata_errors= to av.open, which newer PyAV (15+) no longer accepts ("unexpected keyword argument"). None when this
+    cannot read it (faster-whisper then tries the file itself)."""
+    try:
+        import av
+        import numpy as np
+        parts = []
+        with av.open(path) as container:
+            stream = container.streams.audio[0]
+            resampler = av.AudioResampler(format="s16", layout="mono", rate=16000)
+            for frame in container.decode(stream):
+                for out in resampler.resample(frame):
+                    parts.append(out.to_ndarray().reshape(-1))
+            for out in resampler.resample(None):            # what the resampler still holds
+                parts.append(out.to_ndarray().reshape(-1))
+        if not parts:
+            return None
+        return np.concatenate(parts).astype(np.float32) / 32768.0
+    except Exception as error:
+        _log("warning", "Speech to text: could not read the recording here (%s); trying faster-whisper's reader" % error)
+        return None
+
+
 def transcribe(data, lang="th"):
     """Recorded audio (webm / mp4 / ogg / wav bytes) -> text. Raises ValueError with a text key when it cannot."""
     if not available():
@@ -88,8 +112,9 @@ def transcribe(data, lang="th"):
         with tempfile.NamedTemporaryFile(prefix="aoi-voice-", delete=False) as f:
             f.write(data)
             path = f.name
+        audio = _decode(path)
         with _lock:
-            segments, _info = model.transcribe(path, language="th" if lang != "en" else "en", beam_size=5, vad_filter=True,
+            segments, _info = model.transcribe(audio if audio is not None else path, language="th" if lang != "en" else "en", beam_size=5, vad_filter=True,
                                                initial_prompt=PROMPT if lang != "en" else None,
                                                condition_on_previous_text=False)
             parts = []

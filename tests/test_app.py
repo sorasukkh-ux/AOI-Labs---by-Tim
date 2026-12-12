@@ -7241,3 +7241,19 @@ class Update163(Base):
         with mock.patch.dict(os.environ, {"AOI_STT": "0"}):
             self.assertFalse(stt.enabled())
             self.assertFalse(stt.available())
+
+
+class Update165(Base):
+    """Whisper gets the samples AOI read itself (newer PyAV broke faster-whisper's own reader)."""
+
+    def test_samples_passed(self):
+        from app.models import stt
+        import numpy as np
+        samples = np.zeros(16000, dtype=np.float32)
+        fake = mock.MagicMock()
+        fake.transcribe.return_value = (iter([]), None)
+        with mock.patch.object(stt, "available", return_value=True), mock.patch.object(stt, "_load", return_value=fake), \
+                mock.patch.object(stt, "_decode", return_value=samples):
+            self.assertEqual(stt.transcribe(b"x" * 10), "")
+        self.assertIs(fake.transcribe.call_args.args[0], samples)
+        self.assertIsNone(stt._decode("/nonexistent/file"))          # unreadable -> None (faster-whisper tries the file)
