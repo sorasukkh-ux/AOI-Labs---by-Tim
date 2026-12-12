@@ -2976,7 +2976,7 @@
  "vcNewCustomer": "Customer not found: you can register a new customer",
  "vcPh": "What you say appears here (you can edit it)",
  "vcHintMilling": "Example: \"Somchai Jaidee, 081 234 5678, jasmine, 28 times 2 plus 5 kilos, bran 10 kilos, deliver, distance 5 km\"",
- "vcHintCustomer": "Example: \"Somchai Jaidee, phone 081 234 5678, line somchai99, address Ban Nong Ruea Moo 8 Sawathi, distance 12 km\"",
+ "vcHintCustomer": "Example: \"Name Somchai Jaidee, phone 081 234 5678, address Ban Nong Ruea Moo 8 Sawathi, distance 12 km\"",
  "vcFill": "Fill in",
  "vcClear": "Clear",
  "vcClose": "Close",
@@ -2987,5 +2987,7 @@
  "vcConverting": "Turning the voice into text…",
  "vcSttOff": "Speech to text on the server isn't ready. Use the keyboard's mic instead",
  "vcSttSize": "Too long: keep it under a minute",
- "vcSttFail": "Couldn't turn the voice into text. Try again"
+ "vcSttFail": "Couldn't turn the voice into text. Try again",
+ "custNewTitle": "Register a new customer",
+ "custBackList": "Back to the customer list"
 }

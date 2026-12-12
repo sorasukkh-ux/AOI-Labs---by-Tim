@@ -34,7 +34,6 @@
         box.appendChild(row(text.phone, (cc ? cc.value + " " : "") + value("MOBILE_NO")));
         box.appendChild(row(text.address, value("ADDRESS")));
         box.appendChild(row(text.distance, value("DISTANCE_KM")));
-        box.appendChild(row(text.line, value("LINE_ID")));
         var holder = document.createElement("div"); holder.appendChild(box);
         window.AOIModal.confirmHtml(holder.innerHTML).then(function (yes) {
           if (!yes) return;

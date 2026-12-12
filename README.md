@@ -340,6 +340,24 @@ are kept in `AOITS_SYSLOG` (14 days), the checks in `AOITS_HEALTH` (7 days).
 customer's LINE when "Also send to the customer's LINE" is ticked (shown for customers linked to LINE); "Send to LINE
 only" sends without printing. The same public https address is needed as for the queue QR (update 47).
 
+## Customer screens apart (update 169, DB 1.86)
+
+Tim: no scrolling past the customer list to register someone, and no LINE ID fields.
+- Customer Registration: the list screen has **➕ ลงทะเบียนลูกค้าใหม่** on top (and no empty form under the list);
+  the new-customer screen shows only the form (voice box, name, phone on its own row, address, distance, birthday).
+- LINE ID and LINE user ID inputs removed (LINE is linked by the customer's QR scan; the LINE card on the customer
+  still shows the link). Saved LINE_ID values stay in the data (`Customer._validate` only sets it when sent).
+- Milling Registration: the same **➕ ลงทะเบียนลูกค้าใหม่** button on top of the customer card; LINE ID field removed.
+
+## Voice: reading what was said (update 168, DB 1.86)
+
+Tim's test: Whisper heard most of it ("เบอร์โทรศัพท์ … ชื่อลูกค้าเลื่อนคำมอง ที่อยู่สาวะหิวเมืองที่แปด ระยะทางสองจุดลง"), but only
+3 fields were filled: AOI expected the name first. Now:
+- **ชื่อลูกค้า / ชื่อ** anywhere marks the name; the address stops where the name, phone, LINE or distance starts.
+- Misheard place names are corrected against the places in customers' addresses plus a list around the mill
+  (สาวะหิว -> สาวะถี, บ้านเปิด -> บ้านเป็ด); "เมืองที่ 8" becomes "หมู่ที่ 8".
+- Milling Registration also finds a customer whose name was heard slightly wrong (อรุณ พงพัย -> อรุณ พงษ์ไพร).
+
 ## Thai-trained speech model (update 167, DB 1.86)
 
 OpenAI's Whisper medium got Thai wrong most of the time. The default is now **Thonburian Whisper** (Biodatlab, Mahidol

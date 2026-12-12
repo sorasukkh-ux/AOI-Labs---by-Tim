@@ -140,8 +140,15 @@ NAME_PREFIX = r"^\s*(?:ลูกค้า\s*ชื่อ|ลูกค้า|ช�
 TITLES = r"^(?:นางสาว|น\.ส\.|นาย|นาง|คุณ|ลุง|ป้า|พี่|แม่|พ่อ|mr\.?|mrs\.?|ms\.?)\s*"
 
 
+NAME_LABEL = r"(?:ชื่อ\s*ลูกค้า|ลูกค้า\s*ชื่อ|ชื่อ\s*-?\s*นามสกุล|ชื่อ|customer\s+name|name)\s*[:]?\s*"
+
+
 def _name(text):
-    """The name: what is said first, before the phone number, address or order words."""
+    """The name: after "ชื่อลูกค้า / ชื่อ" wherever it is said (update 168), else what is said first, before the phone
+    number, address or order words."""
+    m = re.search(NAME_LABEL, text, re.I)
+    if m:
+        text = text[m.end():]
     text = re.sub(NAME_PREFIX, "", text, flags=re.I)
     m = re.search(NAME_STOP, text, re.I)
     name = (text[:m.start()] if m else text).strip(" ,.-:")
@@ -159,7 +166,8 @@ def match_customers(name, mobile, limit=5):
     plain = _squash(re.sub(TITLES, "", (name or "").strip(), flags=re.I))
     if not digits and len(plain) < 2:
         return []
-    by_phone, by_name = [], []
+    from difflib import SequenceMatcher
+    by_phone, by_name, close = [], [], []
     for c in col(Customer.COL).find({"CUST_STATUS": {"$ne": DELETED}}, NO_ID).sort([("CUST_NAME", 1)]):
         if digits and re.sub(r"\D", "", c.get("MOBILE_NO") or "") == digits:
             by_phone.append(c)
@@ -167,7 +175,61 @@ def match_customers(name, mobile, limit=5):
         cname = _squash(re.sub(TITLES, "", (c.get("CUST_NAME") or "").strip(), flags=re.I))
         if len(plain) >= 2 and cname and (plain in cname or (len(cname) >= 3 and cname in plain)):
             by_name.append(c)
-    return (by_phone or by_name)[:limit]
+        elif len(plain) >= 5 and cname:
+            ratio = SequenceMatcher(None, plain, cname).ratio()
+            if ratio >= 0.7:
+                close.append((ratio, c))           # update 168: a name the speech model got slightly wrong
+    close = [c for _r, c in sorted(close, key=lambda x: -x[0])]
+    return (by_phone or by_name or close)[:limit]
+
+
+# ---------- update 168: correct place names the speech model misheard ----------
+BASE_PLACES = ("สาวะถี", "ขอนแก่น", "บ้านเป็ด", "ท่าพระ", "ศิลา", "ในเมือง", "บ้านทุ่ม", "แดงใหญ่", "โนนท่อน", "พระลับ",
+               "เมืองเก่า", "สำราญ", "โคกสี", "ดอนหัน", "บึงเนียม", "หนองตูม")
+_COMBINING = re.compile("[\u0e30-\u0e3a\u0e45\u0e47-\u0e4e]")
+_ADDR_SKIP = re.compile(r"^(?:หมู่|ม\.|ต\.|อ\.|จ\.|ตำบล|อำเภอ|จังหวัด|ถ\.|ถนน|บ้านเลขที่)")
+
+
+def places():
+    """Place words to correct against: a starting list around the mill plus the words in customers' addresses."""
+    words = set(BASE_PLACES)
+    try:
+        rows = list(col(Customer.COL).find({"CUST_STATUS": {"$ne": DELETED}}, {"ADDRESS": 1, "_id": 0}))
+    except RuntimeError:                                  # no app / database (the rules on their own)
+        rows = []
+    for c in rows:
+        for word in re.split(r"\s+", c.get("ADDRESS") or ""):
+            word = re.sub(r"^(?:ต\.|อ\.|จ\.|ตำบล|อำเภอ|จังหวัด|บ้าน)", "", word).strip(" ,.")
+            if len(word) >= 4 and not re.search(r"[\d/]", word) and not _ADDR_SKIP.match(word):
+                words.add(word)
+    return words
+
+
+def fix_address(text):
+    """'สาวะหิวเมืองที่ 8' -> 'สาวะถี หมู่ที่ 8': a heard word close to a known place becomes that place, and
+    'เมืองที่ <number>' (never an address) is 'หมู่ที่ <number>'."""
+    from difflib import SequenceMatcher
+    text = re.sub(r"เมือง\s*ที่\s*(\d+)", r" หมู่ที่ \1", text)
+    for word in sorted(places(), key=len, reverse=True):
+        if len(word) < 5 or word in text or "เมือง" in word:
+            continue
+        best = None
+        for size in (len(word) + 1, len(word), len(word) - 1):      # longest window first: no letter left over
+            for i in range(0, max(0, len(text) - size) + 1):
+                part = text[i:i + size]
+                # whole syllables only: start on a consonant or a leading vowel, never leave a vowel / tone mark behind
+                if "เมือง" in part or not ("\u0e01" <= part[0] <= "\u0e2e" or "\u0e40" <= part[0] <= "\u0e44") or \
+                        (i + size < len(text) and _COMBINING.match(text[i + size])):
+                    continue
+                ratio = SequenceMatcher(None, part, word).ratio()
+                # at the start of a word a loose match is enough; inside a run of Thai letters it must be close
+                edge = i == 0 or not ("\u0e01" <= text[i - 1] <= "\u0e4e") or re.search(r"(?:บ้าน|ตำบล|อำเภอ|จังหวัด)$", text[:i])
+                if ratio >= (0.6 if edge else 0.75) and (best is None or ratio > best[0] + 0.07):
+                    best = (ratio, i, size)
+        if best:
+            _r, i, size = best
+            text = text[:i] + word + " " + text[i + size:]
+    return re.sub(r"\s+", " ", text).strip()
 
 
 # ---------- the rules ----------
@@ -186,11 +248,13 @@ def rules_customer(text):
         fields["DISTANCE_KM"] = m.group(1)
     m = re.search(r"(?:ที่อยู่|address)\s*[:]?\s*|(?=บ้านเลขที่|บ้าน|หมู่|ม\.\s*\d|ตำบล|ต\.|อำเภอ|อ\.|จังหวัด|จ\.)", text, re.I)
     if m:
-        address = text[m.end():].strip(" ,.-:")
-        address = re.sub(r"\s+", " ", address)
+        # update 168: the address ends where the next thing is said (a name said after the address)
+        end = re.search(r"%s|เบอร์|โทร|ไลน์|ระยะ" % NAME_LABEL, text[m.end():], re.I)
+        stop = m.end() + end.start() if end else len(text)
+        address = fix_address(text[m.end():stop].strip(" ,.-:"))
         if len(address) >= 2:
             fields["ADDRESS"] = clean_text(address, 200)
-        text = text[:m.start()]
+        text = text[:m.start()] + " " + text[stop:]
     name = _name(text)
     if name:
         fields["CUST_NAME"] = name
@@ -208,9 +272,9 @@ def rules_milling(text):
         m, text = _take(r"(\d+(?:\.\d+)?)\s*%s" % KM, text)
     if m:
         fields["DELIVERY_DISTANCE"] = m.group(1)
-    m, text = _take(r"(?:ที่อยู่|address)\s*[:]?\s*(.+?)(?=ระยะ|เบอร์|โทร|ข้าว|รำ|ปลาย|ด่วน|$)", text)
+    m, text = _take(r"(?:ที่อยู่|address)\s*[:]?\s*(.+?)(?=ระยะ|เบอร์|โทร|ข้าว|รำ|ปลาย|ด่วน|ชื่อ|$)", text)
     if m and len(m.group(1).strip()) >= 2:
-        fields["DELIVERY_ADDRESS"] = clean_text(m.group(1).strip(" ,.-:"), 200)
+        fields["DELIVERY_ADDRESS"] = clean_text(fix_address(m.group(1).strip(" ,.-:")), 200)
     for name, pattern in (("BRAN_ORDER", r"รำ(?:ข้าว)?|bran"), ("BROKE_ORDER", r"ปลาย(?:ข้าว)?|broken(?: rice)?")):
         m, text = _take(r"(?:%s)\s*(?:เอา|ซื้อ|รับ|ด้วย|take)?\s*(%s)\s*%s?" % (pattern, EXPR, KG), text)
         if m and _value(m.group(1)) is not None:

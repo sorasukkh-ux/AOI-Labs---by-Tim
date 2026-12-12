@@ -8,7 +8,7 @@
   var byId = function (id) { return document.getElementById(id); };
   var paddy = byId("paddy-in"), custCode = byId("reg-cust-code");
   var nameInput = byId("top-cust-name"), scanInput = byId("reg-scan"), results = byId("reg-cust-results");
-  var mobile = byId("top-cust-mobile"), lineId = byId("top-cust-lineid"), newRow = byId("reg-new-customer-row");
+  var mobile = byId("top-cust-mobile"), newRow = null;          // update 169: the new-customer button stays on top
   var typeSelect = byId("reg-delivery-type"), address = byId("reg-cust-address"), distance = byId("reg-distance-km");
   var panel = byId("reg-result-panel"), errorEl = byId("reg-review-error"), staleNote = byId("reg-stale-note");
   var confirmBtn = byId("reg-confirm-btn"), reviewBtn = byId("review-btn");
@@ -64,12 +64,12 @@
 
   // ----- customer -----
   function clearCustomer() {
-    custCode.value = ""; mobile.value = ""; lineId.value = ""; chosenName = "";
+    custCode.value = ""; mobile.value = ""; chosenName = "";
     form.setAttribute("data-address", ""); form.setAttribute("data-distance", "");
   }
   function choose(c) {
     custCode.value = c.code; nameInput.value = c.name; chosenName = c.name;
-    mobile.value = c.mobile || ""; lineId.value = c.line || ""; scanInput.value = c.code;
+    mobile.value = c.mobile || ""; scanInput.value = c.code;
     form.setAttribute("data-address", c.address || "");
     form.setAttribute("data-distance", c.distance === null || c.distance === undefined ? "" : c.distance);
     results.hidden = true; if (newRow) newRow.hidden = true;

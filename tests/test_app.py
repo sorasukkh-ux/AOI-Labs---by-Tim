@@ -7276,3 +7276,49 @@ class Update167(Base):
                 mock.patch.object(stt, "_decode", return_value=None), mock.patch.dict(os.environ, {"AOI_STT_PROMPT": ""}):
             stt.transcribe(b"x" * 10)
         self.assertIsNone(fake.transcribe.call_args.kwargs["initial_prompt"])
+
+
+class Update168(Base):
+    """Tim's real recording: labels in any order (ชื่อลูกค้า after the phone), misheard place names corrected,
+    a customer name the speech model got slightly wrong still found."""
+
+    def test_tims_sentence(self):
+        from app.models import voice
+        with self.app.app_context():
+            heard = "เบอร์โทรศัพท์ ศูนย์แปดห้าเก้าแปดแปดหก เก้าเก้าหนึ่ง ชื่อลูกค้าเลื่อนคำมอง ที่อยู่สาวะหิวเมืองที่แปด ระยะทางสองจุดลง"
+            f = voice.rules_customer(voice.normalize(heard))
+            self.assertEqual((f["MOBILE_NO"], f["CUST_NAME"], f["DISTANCE_KM"]), ("085-988-6991", "เลื่อนคำมอง", "2"))
+            self.assertTrue(f["ADDRESS"].startswith("สาวะถี หมู่ที่ 8"), f["ADDRESS"])
+            f = voice.rules_customer(voice.normalize("ที่อยู่ หมู่ 3 ต.บ้านเปิด ชื่อ นางมาลี ดีงาม เบอร์ 0891112222"))
+            self.assertEqual((f["ADDRESS"], f["CUST_NAME"]), ("หมู่ 3 ต.บ้านเป็ด", "นางมาลี ดีงาม"))
+            self.assertEqual(voice.fix_address("45 หมู่ 2 ต.บ้านเป็ด อ.เมือง จ.ขอนแก่น"), "45 หมู่ 2 ต.บ้านเป็ด อ.เมือง จ.ขอนแก่น")
+            self.assertEqual([c["CUST_CODE"] for c in voice.match_customers("อรุณ พงพัย", None)], ["C261001001"])
+            _f, info = voice.rules_milling(voice.normalize("เบอร์ ศูนย์แปด ชื่อลูกค้า อรุณ พงพัย ข้าวขาว ห้าร้อยกิโล"))
+            self.assertEqual(info["name"], "อรุณ พงพัย")
+
+
+class Update169(Base):
+    """Customer Registration: list and new-customer screen apart, LINE ID fields gone (kept in the data)."""
+
+    def test_screens(self):
+        self.login("admin")
+        page = self.text("/admin/customers/")
+        self.assertIn('id="cust-new-top"', page)
+        self.assertIn('id="cust-result-list"', page)
+        self.assertNotIn('id="cust-form"', page)                      # no empty form under the list
+        page = self.text("/admin/customers/new")
+        self.assertIn('id="cust-form"', page)
+        self.assertNotIn('id="cust-result-list"', page)
+        self.assertNotIn('name="LINE_ID"', page)
+        self.assertNotIn('name="LINE_USER_ID"', page)
+        page = self.text("/service/milling/new")
+        self.assertIn('id="reg-new-customer"', page)
+        self.assertNotIn('top-cust-lineid', page)
+
+    def test_line_id_kept_on_edit(self):
+        self.login("admin")
+        c = next(x for x in self.db("AOIMS_CUSTOMER") if x["CUST_CODE"] == "C261001001")
+        self.post("/admin/customers/C261001001", {"CUST_NAME": c["CUST_NAME"], "MOBILE_NO": c["MOBILE_NO"], "ADDRESS": "ใหม่ หมู่ 1",
+                                                  "MOBILE_CC": "+66"}, "/admin/customers/C261001001?edit=1")
+        c = next(x for x in self.db("AOIMS_CUSTOMER") if x["CUST_CODE"] == "C261001001")
+        self.assertEqual((c["ADDRESS"], c["LINE_ID"]), ("ใหม่ หมู่ 1", "arun.pp"))

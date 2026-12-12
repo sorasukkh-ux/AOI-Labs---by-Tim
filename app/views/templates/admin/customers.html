@@ -4,8 +4,14 @@
 <div id="tab-customer">
 {{ page_head(None, next_url or url_for('home.index', g='AD')) }}
 {# update 110 (Tim): the LINE member leaflet is part of Customer Registration #}
-<a class="card cp-entry cp-entry-lf mb14" id="lf-entry" href="{{ url_for('admin_customers.leaflet') }}">&#128196; <b>{{ t('mkLeafletOpen') }}</b> &rarr;</a>
+{% if mode != 'new' %}<a class="card cp-entry cp-entry-lf mb14" id="lf-entry" href="{{ url_for('admin_customers.leaflet') }}">&#128196; <b>{{ t('mkLeafletOpen') }}</b> &rarr;</a>{% endif %}
 <div class="card mb14">
+  {% if mode == 'new' %}
+  {# update 169 (Tim): registering a new customer is its own screen - no customer list to scroll past #}
+  <p class="card-title" id="cust-new-title">{{ t('custNewTitle') }}</p>
+  <a class="cap-note" id="cust-back-list" href="{{ url_for('admin_customers.customer_list', next=next_url or None) }}">&larr; {{ t('custBackList') }}</a>
+  {% else %}
+  {% if can_create %}<a class="action primary full mb14" id="cust-new-top" href="{{ url_for('admin_customers.customer_new', next=next_url or None) }}">&#10133; {{ t('btnRegisterCustomer') }}</a>{% endif %}
   <form method="get" action="{{ url_for('admin_customers.customer_list') }}" id="cust-search-form">
     <div class="row-inline">
       <label class="field-label" for="cust-scan">{{ t('scanQR') }}</label>
@@ -29,6 +35,7 @@
     <p class="hint home-empty">{{ t('custListEmpty') }}</p>
     {% endfor %}
   </div>
+  {% endif %}
 
   {% if mode == 'view' %}
   <div class="two-col mb14" id="cust-view-actions">
@@ -52,30 +59,31 @@
   {% endif %}
 
   {% if mode != 'view' %}{{ voice_box('customer', 'cust-form') }}{% endif %}
+  {% if mode != 'view' or customer %}
   <form method="post" autocomplete="off" id="cust-form" data-mode="{{ mode }}" data-check-url="{{ url_for('admin_customers.customer_check') }}"
         data-code="{{ customer.CUST_CODE if customer and mode != 'new' else '' }}"
-        data-text='{{ {"title": t("custConfirmTitle") if mode == "new" else t("custConfirmEditTitle"), "note": t("custConfirmNote"), "name": t("custNameLabel"), "phone": t("fieldPhone"), "address": t("fieldAddress"), "distance": t("fieldDistance"), "line": t("fieldLineId"), "dup": t("custErrDupName"), "required": t("custErrRequired"), "server": t("errServer")}|tojson }}'>
+        data-text='{{ {"title": t("custConfirmTitle") if mode == "new" else t("custConfirmEditTitle"), "note": t("custConfirmNote"), "name": t("custNameLabel"), "phone": t("fieldPhone"), "address": t("fieldAddress"), "distance": t("fieldDistance"), "dup": t("custErrDupName"), "required": t("custErrRequired"), "server": t("errServer")}|tojson }}'>
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <fieldset {% if mode == 'view' %}disabled{% endif %} class="plain">
-    <div class="two-col field-row">
-      <div><label class="field-label" for="cust-code">{{ t('fieldCode') }}</label><input type="text" id="cust-code" value="{{ customer.CUST_CODE if customer and mode != 'new' else (t('custCodeAuto') if mode == 'new' else '') }}" disabled></div>
-      <div><label class="field-label" for="cust-lineid">{{ t('fieldLineId') }}</label><input type="text" id="cust-lineid" name="LINE_ID" value="{{ values.get('LINE_ID') or '' }}" maxlength="50" autocapitalize="none"></div>
+    {# update 169 (Tim): LINE ID and LINE user ID fields removed - not used; LINE is linked by the customer's QR scan #}
+    {% if mode != 'new' %}
+    <div class="field-row">
+      <label class="field-label" for="cust-code">{{ t('fieldCode') }}</label><input type="text" id="cust-code" value="{{ customer.CUST_CODE if customer else '' }}" disabled>
+    </div>
+    {% endif %}
+    {# update 169: name first, the phone on its own row so the whole number shows #}
+    <div class="field-row">
+      <label class="field-label" for="cust-name">{{ t('custNameLabel') }}</label><input type="text" id="cust-name" name="CUST_NAME" value="{{ values.get('CUST_NAME') or '' }}" maxlength="200">
     </div>
     <div class="field-row">
-      <div><label class="field-label" for="cust-lineuser">{{ t('fieldLineUserId') }}</label><input type="text" id="cust-lineuser" name="LINE_USER_ID" value="{{ values.get('LINE_USER_ID') or '' }}" maxlength="33" autocapitalize="none" class="mono" placeholder="U…">
-        {% if customer and customer.LINE_USER_ID and mode != 'new' %}<p class="cap-note tight ln-linked" id="cust-line-linked">&#9989; {{ t('custLineLinked', name=customer.LINE_DISPLAY_NAME or '-', date=fmt_datetime(customer.LINE_LINK_DATE) if customer.LINE_LINK_DATE else '-', via=t('custLineVia_' ~ (customer.LINE_LINK_VIA or 'HAND'))) }}</p>
-        {% else %}<p class="cap-note tight">{{ t('fieldLineUserNote') }}</p>{% endif %}</div>
-    </div>
-    <div class="two-col field-row">
-      <div><label class="field-label" for="cust-phone">{{ t('fieldPhone') }}</label>
+      <label class="field-label" for="cust-phone">{{ t('fieldPhone') }}</label>
         <div class="phone-group">
           {% set cc = values.get('MOBILE_CC') or phone_default %}
           <select id="cust-phone-cc" name="MOBILE_CC" aria-label="{{ t('fieldCountryCode') }}">
             {% for code, flag, en, th in phone_countries %}<option value="{{ code }}"{% if code == cc %} selected{% endif %}>{{ flag }} {{ code }} {{ th if lang == 'th' else en }}</option>{% endfor %}
           </select>
           <input type="text" id="cust-phone" name="MOBILE_NO" value="{{ values.get('MOBILE_NO') or '' }}" inputmode="tel" maxlength="20" placeholder="081-234-5678">
-        </div></div>
-      <div><label class="field-label" for="cust-name">{{ t('custNameLabel') }}</label><input type="text" id="cust-name" name="CUST_NAME" value="{{ values.get('CUST_NAME') or '' }}" maxlength="200"></div>
+        </div>
     </div>
     <div class="field-row">
       <label class="field-label" for="cust-address">{{ t('fieldAddress') }}</label><input type="text" id="cust-address" name="ADDRESS" value="{{ values.get('ADDRESS') or '' }}" maxlength="200">
@@ -106,6 +114,7 @@
     </div>
     {% endif %}
   </form>
+  {% endif %}
 </div>
 
 {% if customer and mode != 'new' and can_edit %}

@@ -78,9 +78,11 @@ class Customer:
             raise ValidationError("custErrDistance")
         if distance is not None and distance < 0:
             raise ValidationError("custErrDistance")
-        values = {"CUST_NAME": name, "LINE_ID": clean_text(form.get("LINE_ID"), 50), "MOBILE_NO": mobile, "ADDRESS": address,
+        values = {"CUST_NAME": name, "MOBILE_NO": mobile, "ADDRESS": address,
                   "MOBILE_CC": phone.clean_code(form.get("MOBILE_CC")),
                   "DISTANCE_KM": None if distance is None else round_half_up(distance, 3)}
+        if "LINE_ID" in form:                     # update 169: no longer on the form (not used); kept when not sent
+            values["LINE_ID"] = clean_text(form.get("LINE_ID"), 50)
         if "LINE_USER_ID" in form:                # Customer Maintenance only: LINE's own ID for sending messages
             user_id = (form.get("LINE_USER_ID") or "").strip()
             if user_id and not re.match(r"^U[0-9a-f]{32}$", user_id):
