@@ -7257,3 +7257,22 @@ class Update165(Base):
             self.assertEqual(stt.transcribe(b"x" * 10), "")
         self.assertIs(fake.transcribe.call_args.args[0], samples)
         self.assertIsNone(stt._decode("/nonexistent/file"))          # unreadable -> None (faster-whisper tries the file)
+
+
+class Update167(Base):
+    """The Thai-trained Whisper is the default; the old 'medium' setting moves to it; no word prompt unless asked."""
+
+    def test_model_choice(self):
+        from app.models import stt
+        for value, expected in (("", "Thaweewat/whisper-th-medium-ct2"), ("medium", "Thaweewat/whisper-th-medium-ct2"),
+                                ("thai-large", "Avocaduu14/whisper-th-large-v3-ct2"), ("large-v3", "large-v3")):
+            with mock.patch.dict(os.environ, {"AOI_STT_MODEL": value}):
+                self.assertEqual(stt.model_name(), expected)
+        with mock.patch.dict(os.environ, {"AOI_STT_PROMPT": "0"}):
+            self.assertFalse(stt.use_prompt())
+        fake = mock.MagicMock()
+        fake.transcribe.return_value = (iter([]), None)
+        with mock.patch.object(stt, "available", return_value=True), mock.patch.object(stt, "_load", return_value=fake), \
+                mock.patch.object(stt, "_decode", return_value=None), mock.patch.dict(os.environ, {"AOI_STT_PROMPT": ""}):
+            stt.transcribe(b"x" * 10)
+        self.assertIsNone(fake.transcribe.call_args.kwargs["initial_prompt"])

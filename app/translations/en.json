@@ -2984,7 +2984,7 @@
  "vcNothing": "Couldn't read any details from this text. Try again, e.g. name, phone, variety and weight",
  "vcNoSpeech": "Didn't hear anything. Tap the mic and try again, or tap the text box and use the keyboard's mic",
  "vcRecording": "Recording {s} s… speak now, then tap the mic when you finish",
- "vcConverting": "Turning the voice into text… (a few seconds)",
+ "vcConverting": "Turning the voice into text…",
  "vcSttOff": "Speech to text on the server isn't ready. Use the keyboard's mic instead",
  "vcSttSize": "Too long: keep it under a minute",
  "vcSttFail": "Couldn't turn the voice into text. Try again"

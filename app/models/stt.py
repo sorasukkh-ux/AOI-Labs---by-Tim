@@ -5,7 +5,7 @@ and every phone works the same (browser speech recognition on iPhone gave nothin
 
 Installed by `bash start.sh install-service` (requirements-voice.txt and the model, about 1.5 GB, once). Settings in .env:
   AOI_STT=0            turn it off (the page then uses the browser's own speech recognition)
-  AOI_STT_MODEL=medium Whisper model: small (faster, weaker Thai), medium, large-v3-turbo, large-v3
+  AOI_STT_MODEL        thai-medium (default, Thai-trained), thai-large (better, slower), or a faster-whisper name
   AOI_STT_THREADS=4    CPU threads
 One recording at a time; the model is loaded once (in the background when the server starts).
 """
@@ -43,8 +43,26 @@ def available():
     return enabled() and installed() and _error is None
 
 
+# update 167: Thai-trained Whisper (Thonburian Whisper by Biodatlab, Mahidol University) in the CTranslate2 format that
+# faster-whisper reads. OpenAI's own models got Thai wrong most of the time at the mill.
+MODELS = {"thai-medium": "Thaweewat/whisper-th-medium-ct2",      # from biodatlab/whisper-th-medium-combined
+          "thai-large": "Avocaduu14/whisper-th-large-v3-ct2"}     # from biodatlab/whisper-th-large-v3-combined (slower)
+DEFAULT_MODEL = "thai-medium"
+OLD_DEFAULTS = ("", "medium")                                     # update 163/164 wrote AOI_STT_MODEL=medium
+
+
 def model_name():
-    return os.environ.get("AOI_STT_MODEL", "medium").strip() or "medium"
+    """The model to load: thai-medium (default), thai-large, or any faster-whisper name / Hugging Face repo."""
+    name = os.environ.get("AOI_STT_MODEL", "").strip()
+    if name in OLD_DEFAULTS:
+        name = DEFAULT_MODEL
+    return MODELS.get(name, name)
+
+
+def use_prompt():
+    """The word prompt helped OpenAI's models with mill words, but a prompt can also be echoed back when the speech is
+    unclear; the Thai models do without it (AOI_STT_PROMPT=1 turns it on)."""
+    return os.environ.get("AOI_STT_PROMPT", "0").strip() == "1"
 
 
 def _load():
@@ -54,9 +72,17 @@ def _load():
             try:
                 from faster_whisper import WhisperModel
                 started = time.time()
-                _model = WhisperModel(model_name(), device="cpu", compute_type="int8",
-                                      cpu_threads=int(os.environ.get("AOI_STT_THREADS", "4") or 4))
-                _log("info", "Speech to text ready (%s, %.0f s)" % (model_name(), time.time() - started))
+                threads = int(os.environ.get("AOI_STT_THREADS", "4") or 4)
+                name = model_name()
+                try:
+                    _model = WhisperModel(name, device="cpu", compute_type="int8", cpu_threads=threads)
+                except Exception as error:      # the Thai model not downloaded (no internet): OpenAI's medium if it is here
+                    if name == "medium":
+                        raise
+                    _log("warning", "Speech to text: %s could not be loaded (%s); using medium" % (name, error))
+                    name = "medium"
+                    _model = WhisperModel(name, device="cpu", compute_type="int8", cpu_threads=threads)
+                _log("warning", "Speech to text ready (%s, %.0f s)" % (name, time.time() - started))
             except Exception as error:          # model missing and no internet, out of memory, ...
                 _error = str(error)
                 _log("warning", "Speech to text could not start: %s" % error)
@@ -115,7 +141,7 @@ def transcribe(data, lang="th"):
         audio = _decode(path)
         with _lock:
             segments, _info = model.transcribe(audio if audio is not None else path, language="th" if lang != "en" else "en", beam_size=5, vad_filter=True,
-                                               initial_prompt=PROMPT if lang != "en" else None,
+                                               initial_prompt=PROMPT if lang != "en" and use_prompt() else None,
                                                condition_on_previous_text=False)
             parts = []
             for seg in segments:                 # a generator: decoding happens here

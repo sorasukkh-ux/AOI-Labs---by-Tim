@@ -94,7 +94,7 @@
       recorder.onstop = function () {
         stream.getTracks().forEach(function (tr) { tr.stop(); });
         clearInterval(recTimer); listening = false; mic.classList.remove("on");
-        upload(new Blob(chunks, { type: recorder.mimeType || type || "audio/webm" }));
+        upload(new Blob(chunks, { type: recorder.mimeType || type || "audio/webm" }), (Date.now() - recStart) / 1000);
       };
       recorder.start();
       listening = true; mic.classList.add("on"); recStart = Date.now();
@@ -107,18 +107,48 @@
     }).catch(function () { setStatus(text.micDenied); });
   }
   function recordStop() { if (recorder && recorder.state !== "inactive") recorder.stop(); }
-  function upload(blob) {
+
+  // update 166: a progress bar while the server turns the voice into text. The server cannot say how far it is, so the
+  // bar follows an estimate - seconds of speech x the time per second the last recordings took on this phone.
+  var bar = q(".voice-progress"), barTimer = null, RATE_KEY = "aoi-stt-rate";
+  function sttRate() {
+    try { var r = parseFloat(window.localStorage.getItem(RATE_KEY)); if (r > 0.05 && r < 10) return r; } catch (e) { /* no storage */ }
+    return 0.6;
+  }
+  function barStart(speechSec) {
+    var started = Date.now(), estimate = 1.5 + speechSec * sttRate();
+    bar.value = 0; bar.hidden = false;
+    clearInterval(barTimer);
+    barTimer = setInterval(function () {
+      var t = (Date.now() - started) / 1000;
+      // straight up to 90 % at the estimate, then creeping towards 99 % if it takes longer
+      var pct = t <= estimate ? 90 * t / estimate : 90 + 9 * (1 - Math.exp(-(t - estimate) / estimate));
+      bar.value = Math.round(pct);
+      setStatus(text.converting + " " + Math.round(pct) + "%");
+    }, 150);
+    return function done(ok) {
+      clearInterval(barTimer);
+      if (ok && speechSec > 0.5) {
+        var took = (Date.now() - started) / 1000, rate = Math.max(0.05, (took - 1.5) / speechSec);
+        try { window.localStorage.setItem(RATE_KEY, String((sttRate() + rate) / 2)); } catch (e) { /* no storage */ }
+      }
+      bar.value = 100;
+      setTimeout(function () { bar.hidden = true; }, 500);
+    };
+  }
+  function upload(blob, speechSec) {
     if (!blob.size) { setStatus(text.noSpeech); return; }
     var data = new FormData();
     var ext = /mp4/.test(blob.type) ? "m4a" : (/ogg/.test(blob.type) ? "ogg" : "webm");
     data.set("audio", blob, "voice." + ext); data.set("kind", kind); data.set("csrf_token", box.getAttribute("data-csrf"));
     data.set("lang", (box.getAttribute("data-lang") || "th").slice(0, 2));
     mic.disabled = true; fillBtn.disabled = true; setStatus(text.converting);
+    var barDone = barStart(speechSec || 0);
     fetch(sttUrl, { method: "POST", body: data, credentials: "same-origin",
       headers: { "Accept": "application/json", "X-CSRF-Token": box.getAttribute("data-csrf") } })
       .then(function (r) { return r.json(); })
       .then(function (res) {
-        mic.disabled = false; fillBtn.disabled = false;
+        mic.disabled = false; fillBtn.disabled = false; barDone(res.ok);
         if (!res.ok) {
           setStatus(""); showError(res.error || text.server);
           if (res.fallback) canRecord = false;          // the server cannot do it: the browser's recognition from now on
@@ -127,7 +157,7 @@
         area.value = ((area.value.trim() ? area.value.trim() + " " : "") + res.text).trim();
         runFill();                                      // fill at once; the operator can correct the text and fill again
       })
-      .catch(function () { mic.disabled = false; fillBtn.disabled = false; setStatus(""); showError(text.server); });
+      .catch(function () { mic.disabled = false; fillBtn.disabled = false; barDone(false); setStatus(""); showError(text.server); });
   }
 
   mic.addEventListener("click", function () {

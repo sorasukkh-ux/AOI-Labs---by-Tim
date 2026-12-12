@@ -37,6 +37,7 @@
       <button type="button" class="voice-mic" aria-label="{{ t('vcMic') }}">&#127908;</button>
       <span class="voice-status" role="status">{{ t('vcTapMic') }}</span>
     </div>
+    <progress class="voice-progress" max="100" value="0" hidden></progress>
     <textarea class="voice-text" rows="3" maxlength="600" placeholder="{{ t('vcPh') }}"></textarea>
     <p class="cap-note voice-hint">{{ t('vcHintMilling' if kind == 'milling' else 'vcHintCustomer') }}</p>
     <div class="voice-btns">

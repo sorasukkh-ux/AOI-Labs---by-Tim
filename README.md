@@ -340,6 +340,25 @@ are kept in `AOITS_SYSLOG` (14 days), the checks in `AOITS_HEALTH` (7 days).
 customer's LINE when "Also send to the customer's LINE" is ticked (shown for customers linked to LINE); "Send to LINE
 only" sends without printing. The same public https address is needed as for the queue QR (update 47).
 
+## Thai-trained speech model (update 167, DB 1.86)
+
+OpenAI's Whisper medium got Thai wrong most of the time. The default is now **Thonburian Whisper** (Biodatlab, Mahidol
+University), Whisper medium trained further on Thai speech, in the CTranslate2 format faster-whisper reads
+(`Thaweewat/whisper-th-medium-ct2`; Thai WER about 7 % on Common Voice 13 per its model card).
+
+- `bash start.sh install-service` changes `AOI_STT_MODEL=medium` in `.env` to `thai-medium` and downloads it once (about 1.5 GB).
+- `AOI_STT_MODEL=thai-large` uses the large-v3 Thai model (`Avocaduu14/whisper-th-large-v3-ct2`): a little more accurate,
+  about 3x slower on the NUC.
+- The word prompt is off by default (`AOI_STT_PROMPT=1` turns it on): a prompt can be echoed back when speech is unclear.
+- If the Thai model cannot be loaded, AOI falls back to OpenAI's medium when it is on the NUC.
+
+## Progress bar while converting (update 166, DB 1.86)
+
+While the NUC turns the voice into text (a few seconds) the voice box shows a progress bar and a percentage. Whisper
+cannot report how far it is, so the bar follows an estimate - seconds of speech x the time per second that the last
+recordings took (learnt per phone, kept in the browser) - stops near the end if it takes longer, and jumps to 100 % when
+the text arrives.
+
 ## Speech to text fix (update 165, DB 1.86)
 
 On the NUC every recording failed with `open() got an unexpected keyword argument 'metadata_errors'`: faster-whisper's
