@@ -1,0 +1,2 @@
+# Update 163: speech to text on the AOI server for the voice forms (installed by: bash start.sh install-service)
+faster-whisper>=1.1,<2

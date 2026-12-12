@@ -97,6 +97,20 @@ if [ "${1:-}" = "install-service" ]; then
   if command -v fc-list >/dev/null 2>&1 && [ -z "$(fc-list 2>/dev/null | grep -i -E 'Loma|Garuda|Sarabun' | head -1)" ] && command -v apt-get >/dev/null 2>&1; then
     echo "== Installing a Thai font for printing (fonts-thai-tlwg)"; sudo apt-get install -y fonts-thai-tlwg >/dev/null 2>&1 || true
   fi
+  # update 163: speech to text (Whisper) on this server for the voice forms; AOI_STT=0 in .env skips it
+  if ! grep -q '^AOI_STT=0' .env 2>/dev/null; then
+    STT_MODEL=$(grep -E '^AOI_STT_MODEL=' .env 2>/dev/null | cut -d= -f2); STT_MODEL=${STT_MODEL:-medium}
+    echo "== Speech to text for the voice forms (Whisper $STT_MODEL; the first time downloads about 1.5 GB, please wait)"
+    if "$PY" -m pip install --quiet --disable-pip-version-check -r requirements-voice.txt; then
+      if "$PY" -c "from faster_whisper import WhisperModel; WhisperModel('$STT_MODEL', device='cpu', compute_type='int8')" >/dev/null 2>/tmp/aoi-stt.log; then
+        echo "   ready"
+      else
+        echo "   the model could not be downloaded (tail /tmp/aoi-stt.log); voice forms use the phone's own recognition for now"
+      fi
+    else
+      echo "   faster-whisper could not be installed; voice forms use the phone's own recognition"
+    fi
+  fi
   sudo tee /etc/systemd/system/aoi.service >/dev/null <<UNIT
 [Unit]
 Description=AOI Labs server

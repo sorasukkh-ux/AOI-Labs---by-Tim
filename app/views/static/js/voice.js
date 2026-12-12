@@ -1,4 +1,6 @@
-/* Update 161: speak to fill Customer Registration and Milling Registration.
+/* Update 163: the mic records and the AOI server turns the voice into text (Whisper); the browser's own recognition
+   is used only when the server cannot.
+   Update 161: speak to fill Customer Registration and Milling Registration.
    The phone's speech recognition (Safari / Chrome) writes what was said into the box; without it the operator can use
    the keyboard's mic. "Fill in" sends the words to the server (models/voice.py), which returns the fields. The page fills
    them and marks them; nothing is saved until the operator checks and saves as usual. */
@@ -20,38 +22,119 @@
 
   q(".voice-open").addEventListener("click", function () {
     panel.hidden = !panel.hidden;
-    if (!panel.hidden && !Speech) { setStatus(text.noMic); mic.hidden = true; area.focus(); }
+    if (!panel.hidden && !Speech && !canRecord) { setStatus(text.noMic); mic.hidden = true; area.focus(); }
   });
-  q(".voice-close").addEventListener("click", function () { stop(); panel.hidden = true; });
+  q(".voice-close").addEventListener("click", function () { if (listening) { if (canRecord) recordStop(); else stop(); } panel.hidden = true; });
   q(".voice-clear").addEventListener("click", function () { area.value = ""; showError(""); area.focus(); });
 
   // ----- listening -----
-  function stop() { if (rec && listening) { try { rec.stop(); } catch (e) { /* already stopped */ } } }
+  // update 162: iPhone Safari stalls with continuous recognition (it says "listening" and nothing comes back), so on
+  // iOS each tap listens to one sentence and stops by itself; a guard stops it when nothing is heard for 12 s.
+  var IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  var guard = null, heard = false;
+  function finish(message) {
+    clearTimeout(guard); guard = null;
+    listening = false; mic.classList.remove("on");
+    if (message) setStatus(message);
+  }
+  function stop() {
+    if (!rec) return;
+    var current = rec;
+    try { current.stop(); } catch (e) { /* already stopped */ }      // stop() still delivers the last sentence
+    setTimeout(function () {                                          // ... but if Safari never ends, end it here
+      if (listening && rec === current) {
+        try { current.abort(); } catch (e) { /* ignore */ }
+        finish(heard ? text.stopped : text.noSpeech);
+      }
+    }, 1500);
+  }
   function start() {
     rec = new Speech();
     rec.lang = box.getAttribute("data-lang") || "th-TH";
-    rec.continuous = true;
-    rec.interimResults = true;
-    before = area.value.trim();
+    rec.continuous = !IOS;
+    rec.interimResults = !IOS;
+    rec.maxAlternatives = 1;
+    before = area.value.trim(); heard = false;
     rec.onresult = function (event) {
       var finals = "", interim = "";
       for (var i = 0; i < event.results.length; i++) {
         var part = event.results[i][0].transcript;
         if (event.results[i].isFinal) finals += part + " "; else interim += part;
       }
+      heard = true;
+      clearTimeout(guard); guard = setTimeout(stop, 12000);
       area.value = ((before ? before + " " : "") + finals + interim).replace(/\s+/g, " ").trim();
     };
     rec.onerror = function (event) {
-      if (event.error === "not-allowed" || event.error === "service-not-allowed") setStatus(text.micDenied);
+      var denied = event.error === "not-allowed" || event.error === "service-not-allowed";
+      finish(denied ? text.micDenied : (event.error === "no-speech" ? text.noSpeech : text.noMic));
     };
-    rec.onend = function () {
-      listening = false; mic.classList.remove("on");
-      if (status.textContent === text.listening) setStatus(text.stopped);
-    };
-    try { rec.start(); } catch (e) { setStatus(text.noMic); return; }
+    rec.onend = function () { if (listening) finish(heard ? text.stopped : text.noSpeech); };
+    try { rec.start(); } catch (e) { finish(text.noMic); return; }
     listening = true; mic.classList.add("on"); setStatus(text.listening); showError("");
+    guard = setTimeout(stop, 12000);
   }
-  mic.addEventListener("click", function () { if (listening) stop(); else start(); });
+
+  // ----- update 163: record and let the AOI server (Whisper) turn the voice into text: works on every phone -----
+  var sttUrl = box.getAttribute("data-stt-url");
+  var canRecord = !!(sttUrl && navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
+  var recorder = null, chunks = [], recTimer = null, recStart = 0, MAX_REC = 45;
+  function recType() {
+    var types = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"];
+    for (var i = 0; i < types.length; i++) { if (MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(types[i])) return types[i]; }
+    return "";
+  }
+  function recordStart() {
+    showError("");
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+      var type = recType();
+      chunks = [];
+      recorder = type ? new MediaRecorder(stream, { mimeType: type }) : new MediaRecorder(stream);
+      recorder.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
+      recorder.onstop = function () {
+        stream.getTracks().forEach(function (tr) { tr.stop(); });
+        clearInterval(recTimer); listening = false; mic.classList.remove("on");
+        upload(new Blob(chunks, { type: recorder.mimeType || type || "audio/webm" }));
+      };
+      recorder.start();
+      listening = true; mic.classList.add("on"); recStart = Date.now();
+      setStatus(text.recording.replace("{s}", "0"));
+      recTimer = setInterval(function () {
+        var sec = Math.round((Date.now() - recStart) / 1000);
+        setStatus(text.recording.replace("{s}", sec));
+        if (sec >= MAX_REC) recordStop();
+      }, 500);
+    }).catch(function () { setStatus(text.micDenied); });
+  }
+  function recordStop() { if (recorder && recorder.state !== "inactive") recorder.stop(); }
+  function upload(blob) {
+    if (!blob.size) { setStatus(text.noSpeech); return; }
+    var data = new FormData();
+    var ext = /mp4/.test(blob.type) ? "m4a" : (/ogg/.test(blob.type) ? "ogg" : "webm");
+    data.set("audio", blob, "voice." + ext); data.set("kind", kind); data.set("csrf_token", box.getAttribute("data-csrf"));
+    data.set("lang", (box.getAttribute("data-lang") || "th").slice(0, 2));
+    mic.disabled = true; fillBtn.disabled = true; setStatus(text.converting);
+    fetch(sttUrl, { method: "POST", body: data, credentials: "same-origin",
+      headers: { "Accept": "application/json", "X-CSRF-Token": box.getAttribute("data-csrf") } })
+      .then(function (r) { return r.json(); })
+      .then(function (res) {
+        mic.disabled = false; fillBtn.disabled = false;
+        if (!res.ok) {
+          setStatus(""); showError(res.error || text.server);
+          if (res.fallback) canRecord = false;          // the server cannot do it: the browser's recognition from now on
+          return;
+        }
+        area.value = ((area.value.trim() ? area.value.trim() + " " : "") + res.text).trim();
+        runFill();                                      // fill at once; the operator can correct the text and fill again
+      })
+      .catch(function () { mic.disabled = false; fillBtn.disabled = false; setStatus(""); showError(text.server); });
+  }
+
+  mic.addEventListener("click", function () {
+    if (canRecord) { if (listening) recordStop(); else recordStart(); return; }
+    if (!Speech) { setStatus(text.noMic); area.focus(); return; }
+    if (listening) stop(); else start();
+  });
 
   // ----- filling the form -----
   function mark(field) {
@@ -95,8 +178,8 @@
     setStatus(text.filled.replace("{n}", count) + (note ? " " + note : ""));
   }
 
-  fillBtn.addEventListener("click", function () {
-    stop();
+  function runFill() {
+    if (listening && !canRecord) stop();
     var said = area.value.trim();
     if (!said) { area.focus(); return; }
     var data = new FormData();
@@ -111,5 +194,6 @@
         fill(res);
       })
       .catch(function () { fillBtn.disabled = false; setStatus(""); showError(text.server); });
-  });
+  }
+  fillBtn.addEventListener("click", runFill);
 })();

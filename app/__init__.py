@@ -51,6 +51,11 @@ def create_app(overrides=None):
     from .controllers import register_controllers
     register_controllers(app)
 
+    from .models import stt                          # update 163: speech to text on the server (Whisper)
+    app.jinja_env.globals["voice_stt"] = lambda: stt.available()
+    if not app.config.get("TESTING"):
+        stt.preload()
+
     from . import scheduler
     scheduler.start(app)
 

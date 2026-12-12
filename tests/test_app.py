@@ -7196,3 +7196,48 @@ class Update161(Base):
         with self.app.app_context(), mock.patch("app.models.voice.urllib.request.urlopen", side_effect=TimeoutError()):
             r = voice.parse("อรุณ ข้าวเหนียว 56 กิโล", "milling")
         self.assertEqual((r["by"], r["fields"]["REGIST_PADDY"]), ("rules", "56"))
+
+
+class Update163(Base):
+    """Speech to text on the server: the page uploads the recording, Whisper (faked here) returns the text."""
+
+    def test_stt_route(self):
+        from app.models import stt
+        self.login("somchai.k", "factory1")
+        page = self.text("/service/milling/new")
+        self.assertIn('data-stt-url=""', page)                       # faster-whisper not installed here: browser recognition
+        tok = self.token("/service/milling/new")
+        r = self.client.post("/voice/stt", data={"csrf_token": tok, "kind": "milling", "audio": (io.BytesIO(b"x" * 100), "v.webm")},
+                             content_type="multipart/form-data")
+        self.assertEqual((r.status_code, r.get_json()["fallback"]), (503, True))
+
+        class Seg:
+            def __init__(self, start, text):
+                self.start, self.text = start, text
+
+        fake = mock.MagicMock()
+        fake.transcribe.return_value = (iter([Seg(0.0, " อรุณ พงษ์ไพร ข้าวหอมมะลิ"), Seg(2.5, "ห้าร้อยกิโล ")]), None)
+        with mock.patch.object(stt, "available", return_value=True), mock.patch.object(stt, "_load", return_value=fake):
+            self.assertIn('data-stt-url="/voice/stt"', self.text("/service/milling/new"))
+            r = self.client.post("/voice/stt", data={"csrf_token": tok, "kind": "milling", "lang": "th",
+                                                     "audio": (io.BytesIO(b"x" * 100), "v.m4a")}, content_type="multipart/form-data")
+            self.assertEqual(r.get_json(), {"ok": True, "text": "อรุณ พงษ์ไพร ข้าวหอมมะลิ ห้าร้อยกิโล"})
+            self.assertEqual(fake.transcribe.call_args.kwargs["language"], "th")
+            r = self.client.post("/voice/stt", data={"csrf_token": tok, "kind": "milling",
+                                                     "audio": (io.BytesIO(b"x" * (stt.MAX_BYTES + 10)), "v.m4a")}, content_type="multipart/form-data")
+            self.assertEqual(r.status_code, 422)
+            fake.transcribe.return_value = (iter([]), None)
+            r = self.client.post("/voice/stt", data={"csrf_token": tok, "kind": "milling", "audio": (io.BytesIO(b"x" * 100), "v.m4a")},
+                                 content_type="multipart/form-data")
+            self.assertEqual(r.status_code, 422)
+        self.logout()
+        self.login("wanida.s")
+        r = self.client.post("/voice/stt", data={"csrf_token": self.token("/"), "kind": "milling", "audio": (io.BytesIO(b"x"), "v.m4a")},
+                             content_type="multipart/form-data")
+        self.assertEqual(r.status_code, 403)
+
+    def test_off_switch(self):
+        from app.models import stt
+        with mock.patch.dict(os.environ, {"AOI_STT": "0"}):
+            self.assertFalse(stt.enabled())
+            self.assertFalse(stt.available())

@@ -29,7 +29,8 @@
 {% macro voice_box(kind, form_id) %}
 <div class="voice-box" data-voice data-voice-kind="{{ kind }}" data-voice-form="{{ form_id }}" data-voice-url="{{ url_for('voice.parse') }}"
      data-csrf="{{ csrf_token() }}" data-lang="{{ 'en-US' if lang == 'en' else 'th-TH' }}"
-     data-text='{{ {"listening": t("vcListening"), "stopped": t("vcStopped"), "noMic": t("vcNoMic"), "micDenied": t("vcMicDenied"), "working": t("vcWorking"), "filled": t("vcFilled"), "pickCustomer": t("vcPickCustomer"), "newCustomer": t("vcNewCustomer"), "server": t("errServer")}|tojson }}'>
+     data-stt-url="{{ url_for('voice.speech_to_text') if voice_stt() else '' }}"
+     data-text='{{ {"listening": t("vcListening"), "stopped": t("vcStopped"), "noMic": t("vcNoMic"), "micDenied": t("vcMicDenied"), "noSpeech": t("vcNoSpeech"), "recording": t("vcRecording"), "converting": t("vcConverting"), "working": t("vcWorking"), "filled": t("vcFilled"), "pickCustomer": t("vcPickCustomer"), "newCustomer": t("vcNewCustomer"), "server": t("errServer")}|tojson }}'>
   <button type="button" class="action voice-open">&#127908; {{ t('vcOpen') }}</button>
   <div class="voice-panel" hidden>
     <div class="voice-mic-row">

@@ -2966,7 +2966,7 @@
  "vcOpen": "Speak to fill in",
  "vcMic": "Microphone",
  "vcTapMic": "Tap the mic and say everything in one go",
- "vcListening": "Listening… tap the mic again when you finish",
+ "vcListening": "Listening… speak now (tap the mic again to stop)",
  "vcStopped": "Stopped. Check the text, then tap Fill in",
  "vcNoMic": "This device can't listen in the page. Use the keyboard's mic to speak into this box instead",
  "vcMicDenied": "No microphone permission. Allow the microphone for the browser, or use the keyboard's mic",
@@ -2981,5 +2981,11 @@
  "vcClear": "Clear",
  "vcClose": "Close",
  "vcEmpty": "No text yet: tap the mic and speak first",
- "vcNothing": "Couldn't read any details from this text. Try again, e.g. name, phone, variety and weight"
+ "vcNothing": "Couldn't read any details from this text. Try again, e.g. name, phone, variety and weight",
+ "vcNoSpeech": "Didn't hear anything. Tap the mic and try again, or tap the text box and use the keyboard's mic",
+ "vcRecording": "Recording {s} s… speak now, then tap the mic when you finish",
+ "vcConverting": "Turning the voice into text… (a few seconds)",
+ "vcSttOff": "Speech to text on the server isn't ready. Use the keyboard's mic instead",
+ "vcSttSize": "Too long: keep it under a minute",
+ "vcSttFail": "Couldn't turn the voice into text. Try again"
 }

@@ -340,6 +340,26 @@ are kept in `AOITS_SYSLOG` (14 days), the checks in `AOITS_HEALTH` (7 days).
 customer's LINE when "Also send to the customer's LINE" is ticked (shown for customers linked to LINE); "Send to LINE
 only" sends without printing. The same public https address is needed as for the queue QR (update 47).
 
+## Speech to text on the NUC (update 163, DB 1.86)
+
+iPhone Safari's own speech recognition gave nothing back for Thai. Now the 🎤 records the voice and the AOI server turns
+it into text with **Whisper** (the faster-whisper package, `app/models/stt.py`), then fills the form straight away
+(the text stays in the box: correct it and tap Fill in again if needed). Works the same on every phone; the voice
+stays on the server - no cloud, no key.
+
+- `bash start.sh install-service` installs `requirements-voice.txt` and downloads the model once (medium, about 1.5 GB).
+  If that fails, the page falls back to the browser's recognition / the keyboard mic.
+- `.env`: `AOI_STT=0` off; `AOI_STT_MODEL` small / medium (default) / large-v3-turbo / large-v3; `AOI_STT_THREADS` (4).
+- One recording at a time, up to 45 s on the page (server limit 60 s / 3 MB); a sentence takes a few seconds on the NUC.
+- New: `POST /voice/stt` (multipart `audio`, `kind`, `lang`); the model loads in the background when AOI starts.
+
+## Voice fix for iPhone (update 162, DB 1.86)
+
+On iPhone Safari the mic said "listening" and nothing came back (continuous recognition stalls on iOS). Now on iOS each
+tap of the mic listens to one sentence and stops by itself (tap again to add more); a 12-second guard stops listening
+when nothing is heard, and tapping the mic always stops it. "Didn't hear anything" tells the operator to try again or use
+the keyboard's mic. Use AOI in Safari itself (or the home-screen icon): in-app browsers may not allow speech recognition.
+
 ## Speak to fill in (update 161, DB 1.86)
 
 Operators found typing on the phone slow. **Customer Registration** (new / edit) and **Milling Registration** now have a
