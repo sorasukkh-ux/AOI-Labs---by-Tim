@@ -340,6 +340,29 @@ are kept in `AOITS_SYSLOG` (14 days), the checks in `AOITS_HEALTH` (7 days).
 customer's LINE when "Also send to the customer's LINE" is ticked (shown for customers linked to LINE); "Send to LINE
 only" sends without printing. The same public https address is needed as for the queue QR (update 47).
 
+## ChatGPT online for voice and photos (update 177, DB 1.87)
+
+The readers on the NUC are not good enough for Thai handwriting and names. With `AOI_OPENAI_API_KEY` in `.env`:
+- **Voice** goes to OpenAI speech to text (`AOI_OPENAI_STT_MODEL`, default `gpt-4o-transcribe`, Thai, with the mill's
+  words as a hint); **photos** go to OpenAI vision (`AOI_OPENAI_VISION_MODEL`, default `gpt-4o`).
+- Order: ChatGPT -> Claude (when `AOI_AI_API_KEY` is set, photos only) -> the NUC (Whisper / Typhoon OCR) when the
+  internet is down. `AOI_VOICE_ENGINE=local` / `AOI_PHOTO_ENGINE=local|openai|ai` force one.
+- Wrong key / no credit / no internet each give a clear message; the recording or photo is not kept on the server.
+- `app/models/openai_api.py`; `/voice/stt` returns `by` (openai / local).
+
+## HR: employees, attendance, payroll (update 176, DB 1.87)
+
+New home group **บุคคล / ค่าแรง (HR)** with three screens (rights: Manager all, Accountant views + payroll, Operator none):
+- **พนักงาน (Employees, HR_EMP)** - workers with start date, probation (90 days), day rate in probation (400) and after
+  (550-650 by performance; used automatically after the probation end), social security yes / no, bank account, left.
+- **ลงเวลาทำงานรายวัน (Daily Attendance, HR_ATTEND)** - the supervisor ticks each worker for a day: มา / ครึ่งวัน /
+  วันหยุด (worked on a holiday, 2x) / ป่วย (paid, up to 30 days a year) / กิจ (unpaid) / ขาด, plus OT hours (1.5x) and
+  holiday OT hours (3x). "ทุกคนมาทำงาน" ticks everyone not marked yet. Days of a confirmed pay period are locked.
+- **เงินเดือน / ค่าแรง (Payroll, HR_PAY)** - pay every two weeks (1st-15th, 16th-end): wage + OT - social security (5% of
+  the wage, at most 875 THB a month in 2026, settable) - cash advances. Confirm saves the payslips; payslips print on
+  the receipt printer (doc "payslip"). Cash advances are recorded here and deducted at the next confirmed pay.
+- Model `app/models/hr.py`, controller `app/controllers/hr.py`, templates `hr/`, `static/js/hr.js`.
+
 ## Photo: best reader first, NUC as fallback (update 175, DB 1.86)
 
 Tim's handwritten note ("ชื่อ นายแหมาน คำจันทร์ / โทร 085 988 6991 / ที่อยู่ สาวะถี หมู่ 8 / ระยะทาง 3 กม.") was read by the

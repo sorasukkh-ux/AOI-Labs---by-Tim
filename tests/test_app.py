@@ -304,7 +304,7 @@ class Administration(Base):
         rows = {r["MENU_CODE"]: r for r in self.db("AOIMS_ROLEAUTH") if r["ROLE_CODE"] == "SUPERVISOR"}
         self.assertTrue(rows["SV_SERVICE"]["CAN_VIEW"] and rows["SV_SERVICE"]["CAN_CREATE"])
         self.assertFalse(rows["AD_USER"]["CAN_EDIT"])                    # dropped: the screen cannot be viewed
-        self.assertEqual(len(rows), 25)                                  # one row per menu (update 31: SCADA, 141: printers)
+        self.assertEqual(len(rows), 28)                                  # one row per menu (update 31: SCADA, 141: printers, 176: HR x3)
         self.assertIn("already exists", self.post("/admin/roles/save", data, "/admin/roles/").get_data(as_text=True))
 
     def test_role_in_use_cannot_be_made_inactive_and_admin_stays_full(self):
@@ -7221,7 +7221,7 @@ class Update163(Base):
             self.assertIn('data-stt-url="/voice/stt"', self.text("/service/milling/new"))
             r = self.client.post("/voice/stt", data={"csrf_token": tok, "kind": "milling", "lang": "th",
                                                      "audio": (io.BytesIO(b"x" * 100), "v.m4a")}, content_type="multipart/form-data")
-            self.assertEqual(r.get_json(), {"ok": True, "text": "อรุณ พงษ์ไพร ข้าวหอมมะลิ ห้าร้อยกิโล"})
+            self.assertEqual(r.get_json(), {"ok": True, "text": "อรุณ พงษ์ไพร ข้าวหอมมะลิ ห้าร้อยกิโล", "by": "local"})
             self.assertEqual(fake.transcribe.call_args.kwargs["language"], "th")
             r = self.client.post("/voice/stt", data={"csrf_token": tok, "kind": "milling",
                                                      "audio": (io.BytesIO(b"x" * (stt.MAX_BYTES + 10)), "v.m4a")}, content_type="multipart/form-data")
@@ -7492,3 +7492,141 @@ class Update175(Base):
                                  "photo": (io.BytesIO(b"\xff\xd8"), "n.jpg", "image/jpeg")}, content_type="multipart/form-data").get_json()
         self.assertEqual(r["by"], "photo-local")                                   # no internet: the NUC read it
         self.assertEqual(r["check"], ["ADDRESS", "CUST_NAME", "DISTANCE_KM", "MOBILE_NO"])
+
+
+class Update176(Base):
+    """HR: employees, daily attendance ticked by the supervisor, advances, pay every two weeks with OT and SSO."""
+
+    def _emp(self, **kw):
+        data = {"EMP_NAME": "สมหมาย ขยัน", "NICK_NAME": "หมาย", "START_DATE": "2026-12-01", "PROBATION_DAYS": "90",
+                "DAY_RATE": "400", "RATE_AFTER": "550", "SSO_FLG": "1", "BANK_NAME": "กสิกร", "BANK_ACCT": "123-4-56789-0"}
+        data.update(kw)
+        r = self.post("/hr/employees/new", data, "/hr/employees/new")
+        self.assertEqual(r.status_code, 302, r.get_data(as_text=True)[-400:])
+        return sorted(self.db("AOIMS_EMPLOYEE"), key=lambda e: e["EMP_ID"])[-1]
+
+    def test_flow(self):
+        self.login("admin", "factory1")
+        self.assertIn("/?g=HR", self.text("/"))
+        self.assertIn("/hr/payroll", self.text("/?g=HR"))
+        e = self._emp()
+        self.assertEqual((e["EMP_ID"], e["PROBATION_END"], e["DAY_RATE"], e["RATE_AFTER"]), ("E0001", "2027-03-01", 400, 550))
+        e2 = self._emp(EMP_NAME="ทองดี มีสุข", NICK_NAME="", SSO_FLG="", DAY_RATE="500", RATE_AFTER="")
+        from app.models import hr
+        self.assertEqual(hr.rate_on(e, "2027-03-02"), 550.0)
+        self.assertEqual(hr.rate_on(e, "2026-12-05"), 400.0)
+        # attendance 1-15 Dec: e = 10 worked, 1 half, 1 sick, 1 absent, OT 2 h on one day; e2 = 5 worked + 1 holiday
+        with mock.patch("app.models.hr.today_local", return_value=__import__("datetime").date(2026, 12, 20)):
+            for d in range(1, 11):
+                self.post("/hr/attendance", {"date": "2026-12-%02d" % d, "ST_E0001": "P", "OT_E0001": "2" if d == 3 else "",
+                                             "ST_E0002": "P" if d <= 5 else ""}, "/hr/attendance")
+            self.post("/hr/attendance", {"date": "2026-12-11", "ST_E0001": "H", "ST_E0002": "W", "OTH_E0002": "1"}, "/hr/attendance")
+            self.post("/hr/attendance", {"date": "2026-12-12", "ST_E0001": "S"}, "/hr/attendance")
+            self.post("/hr/attendance", {"date": "2026-12-13", "ST_E0001": "A"}, "/hr/attendance")
+            page = self.text("/hr/attendance?date=2026-12-03")
+            self.assertIn('name="ST_E0001" value="P" checked', page)
+        self.post("/hr/payroll", {"action": "advance", "EMP_ID": "E0001", "ADV_DATE": "2026-12-05", "AMOUNT": "500"}, "/hr/payroll")
+        with self.app.app_context():
+            r = hr.compute("factory1", "2026-12-1")
+        a = next(x for x in r["rows"] if x["EMP_ID"] == "E0001")
+        b = next(x for x in r["rows"] if x["EMP_ID"] == "E0002")
+        # E0001: 10 + 0.5 + 1 sick = 11.5 x 400 = 4600; OT 2 h x 50 x 1.5 = 150; SSO 5% of 4600 = 230; advance 500
+        self.assertEqual((a["WAGE"], a["OT_PAY"], a["GROSS"], a["SSO"], a["ADVANCE"], a["NET"]), (4600, 150, 4750, 230, 500, 4020))
+        # E0002: 5 x 500 + holiday 2 x 500 = 3500; holiday OT 1 h x 62.5 x 3 = 187.5; no SSO
+        self.assertEqual((b["WAGE"], b["OT_PAY"], b["SSO"], b["NET"]), (3500, 187.5, 0, 3687.5))
+        page = self.text("/hr/payroll?period=2026-12-1")
+        self.assertIn("4,020.00", page)
+        self.post("/hr/payroll?period=2026-12-1", {"action": "confirm", "period": "2026-12-1"}, "/hr/payroll")
+        slips = self.db("AOITS_PAYROLL")
+        self.assertEqual(len(slips), 2)
+        self.assertEqual(next(x for x in self.db("AOITS_ADVANCE"))["PAY_ID"], "PY2026121-E0001")
+        with self.app.app_context():
+            self.assertTrue(hr.is_locked("factory1", "2026-12-03"))
+        with mock.patch("app.models.hr.today_local", return_value=__import__("datetime").date(2026, 12, 20)):
+            self.post("/hr/attendance", {"date": "2026-12-03", "ST_E0001": "A"}, "/hr/attendance")
+        with self.app.app_context():
+            self.assertEqual(hr.attendance("factory1", "2026-12-03")["E0001"]["STATUS"], "P")          # locked
+        self.assertIn("4,020.00", self.text("/hr/payslip/PY2026121-E0001"))
+        # second half: SSO cap 875 per month -> at most 645 more
+        with mock.patch("app.models.hr.today_local", return_value=__import__("datetime").date(2026, 12, 31)):
+            for d in range(16, 31):
+                self.post("/hr/attendance", {"date": "2026-12-%02d" % d, "ST_E0001": "P"}, "/hr/attendance")
+        self.post("/hr/payroll", {"action": "settings", "SYSP_SSO_RATE": "20", "SYSP_SSO_MAX": "875"}, "/hr/payroll")
+        with self.app.app_context():
+            r2 = hr.compute("factory1", "2026-12-2")
+        self.assertEqual(r2["rows"][0]["SSO"], 645)                        # 20% of 15 x 400 = 1200, capped at 875 - 230
+        # undo the first half is refused once the second is confirmed
+        self.post("/hr/payroll?period=2026-12-2", {"action": "confirm", "period": "2026-12-2"}, "/hr/payroll")
+        self.post("/hr/payroll?period=2026-12-1", {"action": "unconfirm", "period": "2026-12-1"}, "/hr/payroll")
+        self.assertEqual(len([x for x in self.db("AOITS_PAYROLL") if x["PERIOD"] == "2026-12-1"]), 2)
+
+    def test_payslip_print_and_rights(self):
+        self.login("admin", "factory1")
+        from app.models import hr, printing
+        self._emp()
+        with mock.patch("app.models.hr.today_local", return_value=__import__("datetime").date(2026, 12, 20)):
+            self.post("/hr/attendance", {"date": "2026-12-02", "ST_E0001": "P"}, "/hr/attendance")
+        self.post("/hr/payroll?period=2026-12-1", {"action": "confirm", "period": "2026-12-1"}, "/hr/payroll")
+        with self.app.test_request_context():
+            img, label = printing.render("payslip", "PY2026121-E0001")
+        self.assertIn("E0001", label)
+        self.logout()
+        self.login("somchai.k", "factory1")                   # operator: no HR
+        self.assertEqual(self.client.get("/hr/payroll").status_code, 403)
+        self.assertNotIn("/?g=HR", self.text("/"))
+
+
+class Update177(Base):
+    """ChatGPT (OpenAI) online for voice and photos, the NUC's readers when it fails (faked here)."""
+
+    def _reply(self, payload):
+        fake = mock.MagicMock()
+        fake.__enter__.return_value.read.return_value = json.dumps(payload, ensure_ascii=False).encode()
+        return fake
+
+    def test_voice_openai_then_local(self):
+        from app.models import stt
+        self.login("somchai.k", "factory1")
+        with mock.patch.dict(os.environ, {"AOI_OPENAI_API_KEY": "sk-test"}):
+            page = self.text("/service/milling/new")
+            self.assertIn('data-stt-url="/voice/stt"', page)                 # online voice even without Whisper here
+            tok = self.token("/service/milling/new")
+            with mock.patch("app.models.openai_api.urllib.request.urlopen", return_value=self._reply({"text": "อรุณ ข้าวหอมมะลิ ห้าร้อยกิโล"})) as call:
+                r = self.client.post("/voice/stt", data={"csrf_token": tok, "kind": "milling", "lang": "th",
+                                     "audio": (io.BytesIO(b"x" * 100), "voice.m4a")}, content_type="multipart/form-data").get_json()
+            self.assertEqual((r["ok"], r["by"], r["text"]), (True, "openai", "อรุณ ข้าวหอมมะลิ ห้าร้อยกิโล"))
+            sent = call.call_args.args[0]
+            self.assertTrue(sent.full_url.endswith("/audio/transcriptions"))
+            self.assertIn(b'name="language"\r\n\r\nth', sent.data)
+            self.assertEqual(sent.headers["Authorization"], "Bearer sk-test")
+            # internet down -> Whisper on the NUC
+            fake = mock.MagicMock()
+            fake.transcribe.return_value = (iter([]), None)
+            with mock.patch("app.models.openai_api.urllib.request.urlopen", side_effect=urllib.error.URLError("down")), \
+                    mock.patch.object(stt, "available", return_value=True), mock.patch.object(stt, "transcribe", return_value="ข้าวเหนียว 80 กิโล"):
+                r = self.client.post("/voice/stt", data={"csrf_token": tok, "kind": "milling",
+                                     "audio": (io.BytesIO(b"x" * 100), "voice.webm")}, content_type="multipart/form-data").get_json()
+            self.assertEqual((r["by"], r["text"]), ("local", "ข้าวเหนียว 80 กิโล"))
+            # wrong key, no local reader -> clear message
+            err = urllib.error.HTTPError("u", 401, "no", {}, io.BytesIO(b"{}"))
+            with mock.patch("app.models.openai_api.urllib.request.urlopen", side_effect=err):
+                r = self.client.post("/voice/stt", data={"csrf_token": tok, "kind": "milling",
+                                     "audio": (io.BytesIO(b"x" * 100), "voice.webm")}, content_type="multipart/form-data")
+            self.assertEqual(r.status_code, 422)
+            self.assertIn("AOI_OPENAI_API_KEY", r.get_json()["error"])
+
+    def test_photo_openai(self):
+        self.login("admin")
+        with mock.patch.dict(os.environ, {"AOI_OPENAI_API_KEY": "sk-test"}):
+            tok = self.token("/admin/customers/new")
+            answer = {"TEXT": "ชื่อ นายแหมาน คำจันทร์ โทร 085 988 6991 ที่อยู่ สาวะถี หมู่ 8 ระยะทาง 3 กม.", "CUST_NAME": "นายแหมาน คำจันทร์",
+                      "MOBILE_NO": "085-988-6991", "ADDRESS": "สาวะถี หมู่ 8", "DISTANCE_KM": 3}
+            reply = {"choices": [{"message": {"content": json.dumps(answer, ensure_ascii=False)}}]}
+            with mock.patch("app.models.openai_api.urllib.request.urlopen", return_value=self._reply(reply)) as call:
+                r = self.client.post("/voice/photo", data={"csrf_token": tok, "kind": "customer",
+                                     "photo": (io.BytesIO(b"\xff\xd8"), "n.jpg", "image/jpeg")}, content_type="multipart/form-data").get_json()
+            self.assertEqual(r["by"], "photo-openai")
+            self.assertEqual(r["fields"], {"CUST_NAME": "นายแหมาน คำจันทร์", "MOBILE_NO": "085-988-6991", "ADDRESS": "สาวะถี หมู่ 8", "DISTANCE_KM": "3"})
+            self.assertEqual(r["check"], [])
+            sent = json.loads(call.call_args.args[0].data.decode())
+            self.assertEqual(sent["messages"][1]["content"][1]["type"], "image_url")

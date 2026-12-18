@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head %}
+{% block content %}
+{# update 176: the supervisor ticks who worked today, half days, leave and OT hours #}
+<div id="tab-hr-attend">
+{{ page_head(t('tabHrAttend'), url_for('home.index', g='HR')) }}
+<div class="card mb14 hr-day-nav">
+  <a class="action small" href="{{ url_for('hr.attendance', date=prev) }}" aria-label="{{ t('hrPrevDay') }}">&larr;</a>
+  <form method="get" class="hr-day-pick"><input type="date" name="date" value="{{ day.isoformat() }}" aria-label="{{ t('hrDate') }}" data-autosubmit></form>
+  <a class="action small" href="{{ url_for('hr.attendance', date=next) }}" aria-label="{{ t('hrNextDay') }}">&rarr;</a>
+</div>
+{% if locked %}<p class="notice warn">{{ t('hrLockedNote') }}</p>{% endif %}
+{% if rows %}
+<form method="post" id="hr-attend-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="date" value="{{ day.isoformat() }}">
+  <fieldset class="plain"{% if locked or not editable %} disabled{% endif %}>
+  <div class="hr-quick mb14">
+    <button type="button" class="action" data-hr-all="P">&#9989; {{ t('hrAllPresent') }}</button>
+    <p class="cap-note tight">{{ t('hrLegend') }}</p>
+  </div>
+  {% for e in rows %}{% set m = marks.get(e.EMP_ID, {}) %}
+  <div class="card hr-att-row" data-emp="{{ e.EMP_ID }}">
+    <div class="hr-att-name"><b>{{ e.EMP_NAME }}</b>{% if e.NICK_NAME %} ({{ e.NICK_NAME }}){% endif %}
+      {% if e.probation in ('on', 'due') %}<span class="badge buy-type">{{ t('hrProbShort') }}</span>{% endif %}</div>
+    <div class="hr-st-group" role="radiogroup" aria-label="{{ e.EMP_NAME }}">
+      {% for s in statuses %}<label class="hr-st hr-st-{{ s }}"><input type="radio" name="ST_{{ e.EMP_ID }}" value="{{ s }}"{% if m.STATUS == s %} checked{% endif %}><span>{{ t(status_keys[s]) }}</span></label>{% endfor %}
+      <label class="hr-st hr-st-none"><input type="radio" name="ST_{{ e.EMP_ID }}" value=""{% if not m.STATUS %} checked{% endif %}><span>&ndash;</span></label>
+    </div>
+    <div class="hr-ot">
+      <label>{{ t('hrOt') }} <input type="text" name="OT_{{ e.EMP_ID }}" value="{{ m.OT_HRS|plain if m.OT_HRS else '' }}" inputmode="decimal" data-calc placeholder="0" aria-label="{{ t('hrOt') }}"></label>
+      <label>{{ t('hrOtHol') }} <input type="text" name="OTH_{{ e.EMP_ID }}" value="{{ m.OT_HOL_HRS|plain if m.OT_HOL_HRS else '' }}" inputmode="decimal" data-calc placeholder="0" aria-label="{{ t('hrOtHol') }}"></label>
+      <input type="text" name="NT_{{ e.EMP_ID }}" value="{{ m.NOTE or '' }}" maxlength="100" placeholder="{{ t('hrNote') }}" aria-label="{{ t('hrNote') }}">
+    </div>
+  </div>
+  {% endfor %}
+  {% if editable and not locked %}<button class="action primary full hr-save-bar" type="submit" id="hr-attend-save">&#128190; {{ t('hrSaveDay') }}</button>{% endif %}
+  </fieldset>
+</form>
+{% else %}
+<p class="hint">{{ t('hrNoEmp') }} <a href="{{ url_for('hr.employee_new') }}">{{ t('hrEmpNew') }}</a></p>
+{% endif %}
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/hr.js') }}" defer></script>{% endblock %}

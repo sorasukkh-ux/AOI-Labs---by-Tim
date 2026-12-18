@@ -1970,3 +1970,47 @@ tr.bd-today td { background: #fdf2f8; }
 .voice-open-row { display: flex; gap: 8px; }
 .voice-open-row .action { flex: 1 1 0; width: auto; font-size: 16px; }
 .voice-check { outline: 2px solid var(--warn-text); background: var(--warn-bg) !important; }
+
+/* update 176: HR */
+.hr-row { display: flex; justify-content: space-between; gap: 10px; align-items: center; margin-bottom: 8px; text-decoration: none; color: var(--text); }
+.hr-row.hr-left { opacity: 0.6; }
+.hr-row-main { min-width: 0; }
+.hr-row-side { text-align: right; white-space: nowrap; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.hr-meta { display: block; font-size: 12px; color: var(--text-secondary); }
+.hr-row-side .hr-meta { display: inline; }
+.hr-day-nav { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.hr-day-nav .action.small { width: auto; }
+.hr-day-pick { flex: 1; } .hr-day-pick input { width: 100%; text-align: center; }
+.hr-period { flex: 1; text-align: center; display: flex; gap: 8px; justify-content: center; align-items: center; flex-wrap: wrap; }
+.hr-att-row { margin-bottom: 8px; padding: 12px; }
+.hr-att-name { margin-bottom: 8px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.hr-st-group { display: flex; flex-wrap: wrap; gap: 6px; }
+.hr-st { position: relative; }
+.hr-st input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.hr-st span { display: inline-block; padding: 8px 12px; border: 1px solid var(--border-strong); border-radius: 999px; font-size: 14px; background: var(--surface); cursor: pointer; }
+.hr-st input:checked + span { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+.hr-st-A input:checked + span, .hr-st-K input:checked + span { background: var(--pink-text); border-color: var(--pink-text); }
+.hr-st-S input:checked + span { background: var(--warn-text); border-color: var(--warn-text); }
+.hr-st-W input:checked + span { background: var(--hold-text); border-color: var(--hold-text); }
+.hr-st-none input:checked + span { background: var(--surface-sunken); color: var(--text-secondary); border-color: var(--border); }
+.hr-st input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+.hr-ot { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; align-items: center; font-size: 13px; color: var(--text-secondary); }
+.hr-ot label { display: flex; gap: 6px; align-items: center; }
+.hr-ot label input { width: 64px; }
+.hr-ot > input { flex: 1; min-width: 120px; }
+.hr-save-bar { position: sticky; bottom: 10px; margin-top: 10px; box-shadow: var(--shadow); }
+.hr-pay-table td.num, .hr-pay-table th.num { text-align: right; white-space: nowrap; }
+.hr-pay-table tfoot td { font-weight: 600; border-top: 2px solid var(--border-strong); }
+.hr-adv-form { display: flex; flex-wrap: wrap; gap: 8px; }
+.hr-adv-form > * { flex: 1 1 140px; width: auto; }
+.hr-slip .result-row { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid var(--border); }
+.hr-slip .hr-net { font-size: 18px; border-bottom: none; }
+.hr-pay-card { margin-bottom: 8px; padding: 12px 14px; }
+.hr-pay-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.hr-pay-net { font-size: 18px; font-weight: 700; color: var(--ok-text); white-space: nowrap; }
+.hr-pay-grid { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; font-size: 14px; margin-top: 6px; }
+.hr-pay-grid b { text-align: right; font-variant-numeric: tabular-nums; }
+.hr-pay-grid small { color: var(--text-secondary); }
+.hr-pay-actions { display: flex; gap: 8px; margin-top: 8px; }
+.hr-pay-actions .action { width: auto; }
+.hr-pay-total { border: 2px solid var(--border-strong); }

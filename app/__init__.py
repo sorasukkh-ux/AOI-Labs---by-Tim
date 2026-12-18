@@ -52,7 +52,8 @@ def create_app(overrides=None):
     register_controllers(app)
 
     from .models import stt                          # update 163: speech to text on the server (Whisper)
-    app.jinja_env.globals["voice_stt"] = lambda: stt.available()
+    from .controllers.voice import stt_engines            # update 177: ChatGPT online or Whisper on the NUC
+    app.jinja_env.globals["voice_stt"] = lambda: bool(stt_engines())
     from .models import voice as _voice                 # update 172/173: read a note photo (on the NUC, else AI)
     app.jinja_env.globals["photo_ai"] = lambda: _voice.photo_ready()
     app.jinja_env.globals["photo_engine"] = lambda: _voice.photo_engine()

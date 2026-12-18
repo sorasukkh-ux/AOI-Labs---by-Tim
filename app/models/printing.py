@@ -27,7 +27,7 @@ from .counter import Counter
 from ..timeutil import now_utc, to_local
 
 PRINTERS, JOBS = "AOIMS_PRINTER", "AOITS_PRINTJOB"
-DOCS = ("label", "card", "receipt", "grade", "test", "loc")      # update 156: loc = storage location QR labels
+DOCS = ("label", "card", "receipt", "grade", "test", "loc", "payslip")      # update 176: payslip      # update 156: loc = storage location QR labels
 KINDS, CONNS, LANGUAGES = ("receipt", "label"), ("USB", "TCP"), ("ESCPOS",)
 QUEUED, PRINTED, FAILED = "Q", "P", "F"
 ATTEMPTS, RETRY_SECONDS, FRESH_MINUTES = 3, 10, 10
@@ -333,6 +333,35 @@ def render(doc, ref, width_px=576):
         s.text(to_local(now_utc()).strftime("%d/%m/%Y %H:%M"), 22)
         s.qr("AOI-TEST", 240)
         return s.image(), "TEST"
+    if doc == "payslip":                                  # update 176: the worker's pay for two weeks
+        from . import hr
+        p = hr.payslip(ref)
+        if not p:
+            raise ValidationError("hrErrPayslip")
+        money = lambda v: "{:,.2f}".format(v or 0)
+        _head(s, cfg, t("hrSlipTitle"))
+        s.text("%s (%s)" % (p.get("EMP_NAME") or p["EMP_ID"], p["EMP_ID"]), 28, True)
+        s.text(t("hrSlipPeriod", f=p["FROM_DATE"][8:10] + "/" + p["FROM_DATE"][5:7], to=p["TO_DATE"][8:10] + "/" + p["TO_DATE"][5:7] + "/" + p["TO_DATE"][:4]), 22)
+        s.rule()
+        s.row(t("hrSlipDays", n="%g" % (p.get("WORK_DAYS") or 0)), money(p.get("WAGE")), 24)
+        if p.get("DAYS_S"):
+            s.text("  " + t("hrSlipSick", n="%g" % p["DAYS_S"]), 20)
+        if p.get("OT_HRS") or p.get("OT_HOL_HRS"):
+            s.row(t("hrSlipOt", h="%g" % ((p.get("OT_HRS") or 0) + (p.get("OT_HOL_HRS") or 0))), money(p.get("OT_PAY")), 24)
+        s.rule(False)
+        s.row(t("hrGross"), money(p.get("GROSS")), 24, True)
+        s.row(t("hrSso"), "-" + money(p.get("SSO")), 24)
+        if p.get("ADVANCE"):
+            s.row(t("hrAdvance"), "-" + money(p.get("ADVANCE")), 24)
+        s.rule(False)
+        s.row(t("hrNet"), money(p.get("NET")) + " THB", 30, True)
+        if p.get("BANK_ACCT"):
+            s.text("%s %s" % (p.get("BANK_NAME") or "", p["BANK_ACCT"]), 20)
+        s.rule()
+        s.row(t("hrSlipSign"), "", 22)
+        s.text(" ", 40)
+        s.text("........................................", 22, align="center")
+        return s.image(), p["EMP_ID"] + " " + p["PERIOD"]
     if doc == "loc":                                      # update 156: a storage location label to stick on the shelf
         from .inventory import Location
         loc = Location.clean(ref)
@@ -504,7 +533,7 @@ def can_print(doc):
     from ..security import can
     return {"label": can("SV_SERVICE") or can("SV_MILLSTATUS"), "card": can("AD_CUSTOMER"),
             "receipt": can("SV_SERVICE") or can("SV_BSSTATUS"), "grade": can("SV_BSSTATUS"),
-            "test": can("AD_PRINTER", "edit"), "loc": can("IV_LIST")}.get(doc, False)
+            "test": can("AD_PRINTER", "edit"), "loc": can("IV_LIST"), "payslip": can("HR_PAY")}.get(doc, False)
 
 
 def submit(branch_id, doc, ref, user_id, printer_id=None, copies=1, reprint_of=None, reason=None):

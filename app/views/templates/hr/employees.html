@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head %}
+{% block content %}
+{# update 176: HR - the mill's workers #}
+<div id="tab-hr-emp">
+{{ page_head(t('tabHrEmp'), url_for('home.index', g='HR')) }}
+<div class="card mb14">
+  {% if can_create %}<a class="action primary full mb14" id="hr-emp-new" href="{{ url_for('hr.employee_new') }}">&#10133; {{ t('hrEmpNew') }}</a>{% endif %}
+  <form method="get" class="row-inline last" id="hr-emp-search">
+    <input type="text" name="q" value="{{ query }}" placeholder="{{ t('hrSearchPh') }}" aria-label="{{ t('btnSearch') }}">
+    <label class="checkline"><input type="checkbox" name="all" value="1"{% if show_all %} checked{% endif %}><span>{{ t('hrShowResigned') }}</span></label>
+    <button class="action small" type="submit">{{ t('btnSearch') }}</button>
+  </form>
+</div>
+<div class="hr-list" id="hr-emp-list">
+  {% for e in rows %}
+  <a class="card hr-row{% if e.EMP_STATUS != 'A' %} hr-left{% endif %}" href="{{ url_for('hr.employee_view', emp_id=e.EMP_ID) }}">
+    <div class="hr-row-main"><b>{{ e.EMP_NAME }}</b>{% if e.NICK_NAME %} ({{ e.NICK_NAME }}){% endif %}
+      <span class="hr-meta">{{ e.EMP_ID }}{% if e.JOB_TITLE %} · {{ e.JOB_TITLE }}{% endif %}{% if e.MOBILE_NO %} · {{ e.MOBILE_NO }}{% endif %}</span></div>
+    <div class="hr-row-side">
+      <b>{{ e.rate_now|num(0) }}</b> <span class="hr-meta">{{ t('hrPerDay') }}</span>
+      {% if e.EMP_STATUS != 'A' %}<span class="badge neutral">{{ t('hrResigned') }}</span>
+      {% elif e.probation == 'due' %}<span class="badge pending">{{ t('hrProbDue', n=e.probation_left) }}</span>
+      {% elif e.probation == 'on' %}<span class="badge buy-type">{{ t('hrProbOn', n=e.probation_left) }}</span>{% endif %}
+    </div>
+  </a>
+  {% else %}
+  <p class="hint">{{ t('hrNoEmp') }}</p>
+  {% endfor %}
+</div>
+</div>
+{% endblock %}

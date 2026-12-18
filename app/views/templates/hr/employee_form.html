@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head %}
+{% block content %}
+<div id="tab-hr-emp-form">
+{{ page_head(t('hrEmpNew') if not emp else emp.EMP_NAME, url_for('hr.employee_list')) }}
+<form method="post" class="card" id="hr-emp-form" autocomplete="off">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <fieldset class="plain"{% if not editable %} disabled{% endif %}>
+  {% if emp %}<p class="cap-note tight">{{ t('fieldCode') }}: <b>{{ emp.EMP_ID }}</b></p>{% endif %}
+  <div class="field-row"><label class="field-label" for="hr-name">{{ t('hrName') }}</label>
+    <input type="text" id="hr-name" name="EMP_NAME" value="{{ values.get('EMP_NAME') or '' }}" maxlength="100" required></div>
+  <div class="two-col field-row">
+    <div><label class="field-label" for="hr-nick">{{ t('hrNick') }}</label><input type="text" id="hr-nick" name="NICK_NAME" value="{{ values.get('NICK_NAME') or '' }}" maxlength="50"></div>
+    <div><label class="field-label" for="hr-job">{{ t('hrJob') }}</label><input type="text" id="hr-job" name="JOB_TITLE" value="{{ values.get('JOB_TITLE') or '' }}" maxlength="50" placeholder="{{ t('hrJobPh') }}"></div>
+  </div>
+  <div class="field-row"><label class="field-label" for="hr-mobile">{{ t('fieldPhone') }}</label>
+    <input type="text" id="hr-mobile" name="MOBILE_NO" value="{{ values.get('MOBILE_NO') or '' }}" inputmode="tel" maxlength="20" placeholder="081-234-5678"></div>
+  <div class="two-col field-row">
+    <div><label class="field-label" for="hr-start">{{ t('hrStart') }}</label><input type="date" id="hr-start" name="START_DATE" value="{{ values.get('START_DATE') or '' }}" required></div>
+    <div><label class="field-label" for="hr-prob">{{ t('hrProbDays') }}</label><input type="number" id="hr-prob" name="PROBATION_DAYS" min="0" max="365" value="{{ values.get('PROBATION_DAYS')|plain }}"></div>
+  </div>
+  {% if emp and emp.PROBATION_END %}<p class="cap-note tight">{{ t('hrProbEnd', date=emp.PROBATION_END[8:10] ~ '/' ~ emp.PROBATION_END[5:7] ~ '/' ~ emp.PROBATION_END[:4]) }}</p>{% endif %}
+  <div class="two-col field-row">
+    <div><label class="field-label" for="hr-rate">{{ t('hrRateProb') }}</label><input type="number" id="hr-rate" name="DAY_RATE" min="1" step="1" value="{{ values.get('DAY_RATE')|plain }}" placeholder="400" required></div>
+    <div><label class="field-label" for="hr-after">{{ t('hrRateAfter') }}</label><input type="number" id="hr-after" name="RATE_AFTER" min="1" step="1" value="{{ values.get('RATE_AFTER')|plain }}" placeholder="550"></div>
+  </div>
+  <p class="cap-note tight">{{ t('hrRateNote') }}</p>
+  <label class="checkline mt14" for="hr-sso"><input type="checkbox" id="hr-sso" name="SSO_FLG" value="1"{% if values.get('SSO_FLG') in (true, '1', 'on') %} checked{% endif %}><span>{{ t('hrSsoFlag') }}</span></label>
+  <div class="two-col field-row mt14">
+    <div><label class="field-label" for="hr-bank">{{ t('hrBank') }}</label><input type="text" id="hr-bank" name="BANK_NAME" value="{{ values.get('BANK_NAME') or '' }}" maxlength="50" placeholder="{{ t('hrBankPh') }}"></div>
+    <div><label class="field-label" for="hr-acct">{{ t('hrAcct') }}</label><input type="text" id="hr-acct" name="BANK_ACCT" value="{{ values.get('BANK_ACCT') or '' }}" maxlength="30" inputmode="numeric"></div>
+  </div>
+  <div class="field-row"><label class="field-label" for="hr-note">{{ t('hrNote') }}</label><input type="text" id="hr-note" name="NOTE" value="{{ values.get('NOTE') or '' }}" maxlength="300"></div>
+  {% if emp %}
+  <div class="two-col field-row">
+    <div><label class="field-label" for="hr-status">{{ t('colStatus') }}</label><select id="hr-status" name="EMP_STATUS">
+      <option value="A"{% if values.get('EMP_STATUS') != 'R' %} selected{% endif %}>{{ t('hrWorking') }}</option>
+      <option value="R"{% if values.get('EMP_STATUS') == 'R' %} selected{% endif %}>{{ t('hrResigned') }}</option></select></div>
+    <div><label class="field-label" for="hr-resign">{{ t('hrResignDate') }}</label><input type="date" id="hr-resign" name="RESIGN_DATE" value="{{ values.get('RESIGN_DATE') or '' }}"></div>
+  </div>
+  {% endif %}
+  </fieldset>
+  {% if editable %}<div class="two-col mt14"><a class="action" href="{{ url_for('hr.employee_list') }}">{{ t('btnCancel') }}</a>
+    <button class="action primary" type="submit" id="hr-emp-save">{{ t('btnSave') }}</button></div>{% endif %}
+</form>
+</div>
+{% endblock %}

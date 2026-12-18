@@ -460,13 +460,15 @@ def photo_engines():
     small model on the NUC (Tim's note: the NUC read 085 936 691 for 085 988 6991), so it goes first while the internet
     is up, and the NUC's own reader takes over when it is not. AOI_PHOTO_ENGINE=local: only the NUC (never the
     internet); =ai: only the AI service."""
-    from . import ocr_local
+    from . import ocr_local, openai_api
     mode = os.environ.get("AOI_PHOTO_ENGINE", "").strip().lower()
     has_ai = bool(current_app.config.get("AI_API_KEY"))
     out = []
-    if has_ai and mode != "local":
+    if openai_api.configured() and mode in ("", "auto", "openai"):     # update 177: ChatGPT first when its key is set
+        out.append("openai")
+    if has_ai and mode in ("", "auto", "ai"):
         out.append("ai")
-    if mode != "ai" and ocr_local.available():
+    if mode in ("", "auto", "local") and ocr_local.available():
         out.append("local")
     return out
 
@@ -480,11 +482,8 @@ def photo_ready():
     return photo_engine() is not None
 
 
-def _photo_ai(data, mime, kind):
-    """The note in the photo -> {"text": what is written, plus the form fields}. Raises ValueError(text key)."""
-    import base64
-    config = current_app.config
-    system = ("You read a photo of a note from a Thai rice mill (usually handwritten Thai, sometimes printed or English) "
+def _photo_system(kind):
+    return ("You read a photo of a note from a Thai rice mill (usually handwritten Thai, sometimes printed or English) "
               "and fill a form. Reply with one JSON object only, no other text. Key TEXT: everything written on the note, "
               "as one line, in the note's own words and numbers. Other keys (leave out what the note does not say): %s. "
               "CUST_NAME: the customer's name as written (with a title like พ่อ / แม่ / นาย if written). MOBILE_NO: Thai mobile "
@@ -495,10 +494,27 @@ def _photo_ai(data, mime, kind):
               "DISTANCE_KM / DELIVERY_DISTANCE: km. MILL_PRIORITY: U ด่วนมาก, H สูง / ด่วน, M ปานกลาง, L ต่ำ. "
               "Read unclear handwriting as best you can, but never invent a value that is not on the note."
               % ", ".join(AI_FIELDS[kind]))
+
+
+def _photo_user_text(kind):
+    return "Read this note for the %s form." % ("customer registration" if kind == "customer" else "milling order")
+
+
+def _photo_openai(data, mime, kind):
+    """update 177: ChatGPT (OpenAI vision) reads the note."""
+    from . import openai_api
+    return openai_api.read_note(data, mime, _photo_system(kind), _photo_user_text(kind))
+
+
+def _photo_ai(data, mime, kind):
+    """The note in the photo -> {"text": what is written, plus the form fields}. Raises ValueError(text key)."""
+    import base64
+    config = current_app.config
+    system = _photo_system(kind)
     body = {"model": config["AI_MODEL"], "max_tokens": 700, "system": system,
             "messages": [{"role": "user", "content": [
                 {"type": "image", "source": {"type": "base64", "media_type": mime, "data": base64.b64encode(data).decode("ascii")}},
-                {"type": "text", "text": "Read this note for the %s form." % ("customer registration" if kind == "customer" else "milling order")}]}]}
+                {"type": "text", "text": _photo_user_text(kind)}]}]}
     req = urllib.request.Request(config["AI_API_URL"], data=json.dumps(body).encode("utf-8"), method="POST",
                                  headers={"content-type": "application/json", "x-api-key": config["AI_API_KEY"],
                                           "anthropic-version": "2023-06-01"})
@@ -537,6 +553,8 @@ def parse_photo(data, mime, kind, user_id=""):
             if engine == "local":                     # update 173: offline - the text, then the same rules as voice
                 from . import ocr_local
                 found = {"TEXT": ocr_local.read(data)}
+            elif engine == "openai":
+                found = _photo_openai(data, mime, kind)
             else:
                 found = _photo_ai(data, mime, kind)
             break

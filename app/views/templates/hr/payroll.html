@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head %}
+{% block content %}
+{# update 176: pay every two weeks - wage, OT, social security, advances; payslips printed by the server #}
+<div id="tab-hr-pay">
+{{ page_head(t('tabHrPay'), url_for('home.index', g='HR')) }}
+<div class="card mb14 hr-day-nav">
+  <a class="action small" href="{{ url_for('hr.payroll', period=prev) }}" aria-label="{{ t('hrPrevPeriod') }}">&larr;</a>
+  <div class="hr-period"><b>{{ r.from.strftime('%d/%m') }} – {{ r.to.strftime('%d/%m/%Y') }}</b>
+    {% if r.confirmed %}<span class="badge approved">{{ t('hrPaid') }}</span>{% else %}<span class="badge pending">{{ t('hrDraft') }}</span>{% endif %}</div>
+  <a class="action small" href="{{ url_for('hr.payroll', period=next) }}" aria-label="{{ t('hrNextPeriod') }}">&rarr;</a>
+</div>
+
+{# cards, not a wide table: read on a phone #}
+<div class="hr-pay-list" id="hr-pay-table">
+  {% for p in r.rows %}
+  <div class="card hr-pay-card">
+    <div class="hr-pay-head"><span><b>{{ p.EMP_NAME }}</b>{% if p.NICK_NAME %} ({{ p.NICK_NAME }}){% endif %}</span><span class="hr-pay-net">{{ p.NET|num }}</span></div>
+    <p class="hr-meta">{{ t('hrDaysDetail', p=p.DAYS_P|num(0), h=p.DAYS_H|num(0), w=p.DAYS_W|num(0), s=p.DAYS_S|num(0), k=p.DAYS_K|num(0), a=p.DAYS_A|num(0)) }}{% if p.SICK_UNPAID %} · {{ t('hrSickUnpaid', n=p.SICK_UNPAID) }}{% endif %}</p>
+    <div class="hr-pay-grid">
+      <span>{{ t('hrWage') }} ({{ p.WORK_DAYS|num(1) }} {{ t('hrDays') }})</span><b>{{ p.WAGE|num }}</b>
+      <span>OT{% if p.OT_HRS or p.OT_HOL_HRS %} {{ (p.OT_HRS + p.OT_HOL_HRS)|num(1) }} h{% endif %}</span><b>{{ p.OT_PAY|num }}</b>
+      <span>{{ t('hrSso') }}</span><b>{{ '-' if p.SSO }}{{ p.SSO|num }}</b>
+      <span>{{ t('hrAdvance') }}{% if p.ADV_LEFT %} <small>({{ t('hrAdvLeft', n=p.ADV_LEFT|num) }})</small>{% endif %}</span><b>{{ '-' if p.ADVANCE }}{{ p.ADVANCE|num }}</b>
+      <span><b>{{ t('hrNet') }}</b></span><b class="hr-net-val">{{ p.NET|num }}</b>
+    </div>
+    {% if r.confirmed %}<div class="hr-pay-actions"><a class="action small" href="{{ url_for('hr.payslip_view', pay_id=p.PAY_ID) }}">{{ t('hrSlip') }}</a>
+      {% if has_printer %}<button class="action small" type="button" data-print data-doc="payslip" data-ref="{{ p.PAY_ID }}">&#128424; {{ t('hrPrintSlip') }}</button>{% endif %}</div>{% endif %}
+  </div>
+  {% else %}
+  <p class="hint">{{ t('hrPayNone') }}</p>
+  {% endfor %}
+  {% if r.rows %}
+  <div class="card hr-pay-card hr-pay-total">
+    <div class="hr-pay-head"><b>{{ t('totalLabel') }} ({{ r.rows|length }})</b><span class="hr-pay-net">{{ r.total.NET|num }}</span></div>
+    <div class="hr-pay-grid">
+      <span>{{ t('hrWage') }}</span><b>{{ r.total.WAGE|num }}</b><span>OT</span><b>{{ r.total.OT_PAY|num }}</b>
+      <span>{{ t('hrGross') }}</span><b>{{ r.total.GROSS|num }}</b><span>{{ t('hrSso') }}</span><b>{{ '-' if r.total.SSO }}{{ r.total.SSO|num }}</b>
+      <span>{{ t('hrAdvance') }}</span><b>{{ '-' if r.total.ADVANCE }}{{ r.total.ADVANCE|num }}</b>
+    </div>
+  </div>
+  {% endif %}
+</div>
+{% if r.rows %}<p class="cap-note tight">{{ t('hrEmployerSso', n=r.total.SSO_EMPLOYER|num) }}</p>{% endif %}
+
+{% if not r.confirmed and r.rows and can_confirm %}
+<form method="post" class="mt14"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="confirm"><input type="hidden" name="period" value="{{ pid }}">
+  <button class="action primary full" type="submit" id="hr-confirm" data-confirm="{{ t('hrConfirmAsk') }}">&#9989; {{ t('hrConfirm') }}</button></form>
+{% elif r.confirmed and can_unconfirm %}
+<form method="post" class="mt14"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="unconfirm"><input type="hidden" name="period" value="{{ pid }}">
+  <button class="action danger" type="submit" id="hr-unconfirm" data-confirm="{{ t('hrUnconfirmAsk') }}">{{ t('hrUnconfirm') }}</button></form>
+{% endif %}
+
+<div class="card mt14" id="hr-advances">
+  <p class="card-title">&#128176; {{ t('hrAdvTitle') }}</p>
+  {% if can_advance and workers %}
+  <form method="post" class="hr-adv-form mt6"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="advance"><input type="hidden" name="period" value="{{ pid }}">
+    <select name="EMP_ID" aria-label="{{ t('hrName') }}" required>{% for e in workers %}<option value="{{ e.EMP_ID }}">{{ e.EMP_NAME }}{% if e.NICK_NAME %} ({{ e.NICK_NAME }}){% endif %}</option>{% endfor %}</select>
+    <input type="date" name="ADV_DATE" value="{{ today }}" aria-label="{{ t('hrDate') }}">
+    <input type="text" name="AMOUNT" inputmode="decimal" data-calc placeholder="{{ t('hrAmount') }}" aria-label="{{ t('hrAmount') }}" required>
+    <input type="text" name="NOTE" maxlength="100" placeholder="{{ t('hrNote') }}" aria-label="{{ t('hrNote') }}">
+    <button class="action primary" type="submit">{{ t('hrAdvAdd') }}</button>
+  </form>
+  {% endif %}
+  {% if advances %}
+  <div class="table-scroll mt6"><table class="tv-table wide"><thead><tr><th>{{ t('hrDate') }}</th><th>{{ t('hrName') }}</th><th class="num">{{ t('hrAmount') }}</th><th>{{ t('hrNote') }}</th><th></th></tr></thead><tbody>
+  {% for a in advances %}<tr><td>{{ a.ADV_DATE[8:10] }}/{{ a.ADV_DATE[5:7] }}</td><td>{{ names.get(a.EMP_ID, a.EMP_ID) }}</td><td class="num">{{ a.AMOUNT|num }}</td><td>{{ a.NOTE or '' }}</td>
+    <td>{% if can_unconfirm %}<form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="adv_del"><input type="hidden" name="period" value="{{ pid }}">
+      <button class="action small danger" type="submit" name="ADV_ID" value="{{ a.ADV_ID }}" data-confirm="{{ t('hrAdvDelAsk') }}">&#128465;</button></form>{% endif %}</td></tr>{% endfor %}
+  </tbody></table></div>
+  {% else %}<p class="hint">{{ t('hrAdvNone') }}</p>{% endif %}
+  <p class="cap-note tight">{{ t('hrAdvNote') }}</p>
+</div>
+
+<details class="card mt14" id="hr-settings"><summary class="card-title">&#9881; {{ t('hrSettings') }}</summary>
+  <form method="post" class="mt6"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="settings"><input type="hidden" name="period" value="{{ pid }}">
+    <fieldset class="plain"{% if not can_settings %} disabled{% endif %}>
+    <div class="two-col field-row">
+      <div><label class="field-label" for="hr-sso-rate">{{ t('hrSsoRate') }}</label><input type="number" id="hr-sso-rate" name="SYSP_SSO_RATE" min="0" max="20" step="0.01" value="{{ cfg.sso_rate|plain }}"></div>
+      <div><label class="field-label" for="hr-sso-max">{{ t('hrSsoMax') }}</label><input type="number" id="hr-sso-max" name="SYSP_SSO_MAX" min="0" step="1" value="{{ cfg.sso_max|plain }}"></div>
+    </div>
+    <p class="cap-note tight">{{ t('hrRulesNote') }}</p>
+    {% if can_settings %}<button class="action" type="submit">{{ t('btnSave') }}</button>{% endif %}
+    </fieldset>
+  </form>
+</details>
+</div>
+{% endblock %}

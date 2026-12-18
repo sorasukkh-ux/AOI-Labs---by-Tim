@@ -31,6 +31,9 @@ MENU_ENDPOINTS = {
     "AD_USER": "admin_users.user_list",
     "AD_ROLE": "admin_roles.role_form",
     "AD_CUSTOMER": "admin_customers.customer_list",
+    "HR_EMP": "hr.employee_list",                         # update 176: HR
+    "HR_ATTEND": "hr.attendance",
+    "HR_PAY": "hr.payroll",
 }
 
 

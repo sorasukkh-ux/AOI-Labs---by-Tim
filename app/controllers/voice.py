@@ -40,14 +40,39 @@ def speech_to_text():
         abort(403)
     audio = request.files.get("audio")
     data = audio.read(stt.MAX_BYTES + 1) if audio else b""
-    try:
-        text = stt.transcribe(data, request.form.get("lang", "th"))
-    except ValueError as error:
-        key = str(error)
-        return jsonify({"ok": False, "error": t(key), "fallback": key == "vcSttOff"}), 503 if key == "vcSttOff" else 422
+    if not data or len(data) > stt.MAX_BYTES:
+        return jsonify({"ok": False, "error": t("vcSttSize")}), 422
+    lang = request.form.get("lang", "th")
+    text, by, last_error = None, None, "vcSttOff"
+    for engine in stt_engines():                      # update 177: ChatGPT online first, Whisper on the NUC when offline
+        try:
+            if engine == "openai":
+                from ..models import openai_api
+                text = openai_api.transcribe(data, audio.filename or "voice.webm", lang, stt.PROMPT if lang != "en" else None)
+            else:
+                text = stt.transcribe(data, lang)
+            by = engine
+            break
+        except ValueError as error:
+            last_error = str(error)
+    if by is None:
+        return jsonify({"ok": False, "error": t(last_error), "fallback": last_error == "vcSttOff"}), 503 if last_error == "vcSttOff" else 422
     if not text:
         return jsonify({"ok": False, "error": t("vcNoSpeech")}), 422
-    return jsonify({"ok": True, "text": text})
+    return jsonify({"ok": True, "text": text, "by": by})
+
+
+def stt_engines():
+    """update 177: OpenAI first when AOI_OPENAI_API_KEY is set (AOI_VOICE_ENGINE=local: the NUC only, =openai: online only)."""
+    import os
+    from ..models import openai_api
+    mode = os.environ.get("AOI_VOICE_ENGINE", "").strip().lower()
+    out = []
+    if openai_api.configured() and mode in ("", "auto", "openai"):
+        out.append("openai")
+    if mode in ("", "auto", "local") and stt.available():
+        out.append("local")
+    return out
 
 
 @bp.route("/photo", methods=["POST"])

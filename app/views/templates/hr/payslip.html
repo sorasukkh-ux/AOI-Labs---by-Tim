@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head %}
+{% block content %}
+<div id="tab-hr-slip">
+{{ page_head(t('hrSlipTitle'), url_for('hr.payroll', period=s.PERIOD)) }}
+<div class="card hr-slip">
+  <p class="card-title">{{ s.EMP_NAME }} ({{ s.EMP_ID }})</p>
+  <p class="cap-note tight">{{ s.FROM_DATE[8:10] }}/{{ s.FROM_DATE[5:7] }} – {{ s.TO_DATE[8:10] }}/{{ s.TO_DATE[5:7] }}/{{ s.TO_DATE[:4] }}</p>
+  <div class="result-row"><span>{{ t('hrSlipDays', n=s.WORK_DAYS|num(1)) }}</span><b>{{ s.WAGE|num }}</b></div>
+  <p class="hr-meta">{{ t('hrDaysDetail', p=s.DAYS_P|num(0), h=s.DAYS_H|num(0), w=s.DAYS_W|num(0), s=s.DAYS_S|num(0), k=s.DAYS_K|num(0), a=s.DAYS_A|num(0)) }}</p>
+  <div class="result-row"><span>OT {{ (s.OT_HRS + s.OT_HOL_HRS)|num(1) }} h</span><b>{{ s.OT_PAY|num }}</b></div>
+  <div class="result-row"><span>{{ t('hrGross') }}</span><b>{{ s.GROSS|num }}</b></div>
+  <div class="result-row"><span>{{ t('hrSso') }}</span><b>-{{ s.SSO|num }}</b></div>
+  <div class="result-row"><span>{{ t('hrAdvance') }}</span><b>-{{ s.ADVANCE|num }}</b></div>
+  <div class="result-row hr-net"><span>{{ t('hrNet') }}</span><b>{{ s.NET|num }} THB</b></div>
+  {% if s.BANK_ACCT %}<p class="cap-note tight">{{ s.BANK_NAME or '' }} {{ s.BANK_ACCT }}</p>{% endif %}
+  <button class="action primary mt14" type="button" data-print data-doc="payslip" data-ref="{{ s.PAY_ID }}">&#128424; {{ t('hrPrintSlip') }}</button>
+</div>
+</div>
+{% endblock %}
