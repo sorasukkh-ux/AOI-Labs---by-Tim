@@ -460,12 +460,14 @@ def photo_engines():
     small model on the NUC (Tim's note: the NUC read 085 936 691 for 085 988 6991), so it goes first while the internet
     is up, and the NUC's own reader takes over when it is not. AOI_PHOTO_ENGINE=local: only the NUC (never the
     internet); =ai: only the AI service."""
-    from . import ocr_local, openai_api
+    from . import ocr_local, openai_api, gemini_api
     mode = os.environ.get("AOI_PHOTO_ENGINE", "").strip().lower()
     has_ai = bool(current_app.config.get("AI_API_KEY"))
     out = []
     if openai_api.configured() and mode in ("", "auto", "openai"):     # update 177: ChatGPT first when its key is set
         out.append("openai")
+    if gemini_api.configured() and mode in ("", "auto", "gemini"):     # update 179: Google Gemini (free tier)
+        out.append("gemini")
     if has_ai and mode in ("", "auto", "ai"):
         out.append("ai")
     if mode in ("", "auto", "local") and ocr_local.available():
@@ -555,6 +557,9 @@ def parse_photo(data, mime, kind, user_id=""):
                 found = {"TEXT": ocr_local.read(data)}
             elif engine == "openai":
                 found = _photo_openai(data, mime, kind)
+            elif engine == "gemini":
+                from . import gemini_api
+                found = gemini_api.read_note(data, mime, _photo_system(kind), _photo_user_text(kind))
             else:
                 found = _photo_ai(data, mime, kind)
             break

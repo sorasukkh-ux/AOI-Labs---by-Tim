@@ -57,10 +57,8 @@ def create_app(overrides=None):
     from .models import voice as _voice                 # update 172/173: read a note photo (on the NUC, else AI)
     app.jinja_env.globals["photo_ai"] = lambda: _voice.photo_ready()
     app.jinja_env.globals["photo_engine"] = lambda: _voice.photo_engine()
-    if not app.config.get("TESTING"):
-        stt.preload()
-        from .models import ocr_local                    # update 174: the photo model loaded before the first photo
-        ocr_local.warm_up()
+    # update 178: the speech / photo models are loaded by the server only (run.py), not by seed or other scripts
+    # (a model download in a script that ends gave "[Errno 9] Bad file descriptor" and the fallback to "medium")
 
     from . import scheduler
     scheduler.start(app)

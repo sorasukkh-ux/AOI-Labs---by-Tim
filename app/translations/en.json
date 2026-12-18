@@ -3108,5 +3108,12 @@
  "hrErrPayslip": "Payslip not found",
  "oaKey": "The ChatGPT key (AOI_OPENAI_API_KEY) is not valid",
  "oaQuota": "The ChatGPT account has no credit left, or too many requests",
- "oaFail": "Can't reach ChatGPT (needs internet)"
+ "oaFail": "Can't reach ChatGPT (needs internet)",
+ "vcByOpenai": "read by ChatGPT",
+ "vcByAi": "read by Claude",
+ "vcByLocal": "read by the NUC (offline)",
+ "vcByGemini": "read by Gemini",
+ "gmKey": "The Gemini key (AOI_GEMINI_API_KEY) is not valid",
+ "gmQuota": "Gemini free quota used up: wait a little or until tomorrow",
+ "gmFail": "Can't reach Gemini (needs internet)"
 }

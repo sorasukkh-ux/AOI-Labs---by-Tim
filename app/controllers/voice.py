@@ -46,9 +46,10 @@ def speech_to_text():
     text, by, last_error = None, None, "vcSttOff"
     for engine in stt_engines():                      # update 177: ChatGPT online first, Whisper on the NUC when offline
         try:
-            if engine == "openai":
-                from ..models import openai_api
-                text = openai_api.transcribe(data, audio.filename or "voice.webm", lang, stt.PROMPT if lang != "en" else None)
+            if engine in ("openai", "gemini"):
+                from ..models import openai_api, gemini_api
+                api = openai_api if engine == "openai" else gemini_api
+                text = api.transcribe(data, audio.filename or "voice.webm", lang, stt.PROMPT if lang != "en" else None)
             else:
                 text = stt.transcribe(data, lang)
             by = engine
@@ -65,11 +66,13 @@ def speech_to_text():
 def stt_engines():
     """update 177: OpenAI first when AOI_OPENAI_API_KEY is set (AOI_VOICE_ENGINE=local: the NUC only, =openai: online only)."""
     import os
-    from ..models import openai_api
+    from ..models import openai_api, gemini_api
     mode = os.environ.get("AOI_VOICE_ENGINE", "").strip().lower()
     out = []
     if openai_api.configured() and mode in ("", "auto", "openai"):
         out.append("openai")
+    if gemini_api.configured() and mode in ("", "auto", "gemini"):      # update 179: Google Gemini (free tier)
+        out.append("gemini")
     if mode in ("", "auto", "local") and stt.available():
         out.append("local")
     return out

@@ -3108,5 +3108,12 @@
  "hrErrPayslip": "ไม่พบสลิป",
  "oaKey": "คีย์ ChatGPT (AOI_OPENAI_API_KEY) ไม่ถูกต้อง",
  "oaQuota": "บัญชี ChatGPT เครดิตหมด หรือส่งถี่เกินไป",
- "oaFail": "ต่อ ChatGPT ไม่ได้ (ต้องมีอินเทอร์เน็ต)"
+ "oaFail": "ต่อ ChatGPT ไม่ได้ (ต้องมีอินเทอร์เน็ต)",
+ "vcByOpenai": "อ่านโดย ChatGPT",
+ "vcByAi": "อ่านโดย Claude",
+ "vcByLocal": "อ่านโดยเครื่อง NUC (ออฟไลน์)",
+ "vcByGemini": "อ่านโดย Gemini",
+ "gmKey": "คีย์ Gemini (AOI_GEMINI_API_KEY) ไม่ถูกต้อง",
+ "gmQuota": "ใช้ Gemini ฟรีครบโควตาแล้ว รอสักครู่หรือพรุ่งนี้",
+ "gmFail": "ต่อ Gemini ไม่ได้ (ต้องมีอินเทอร์เน็ต)"
 }

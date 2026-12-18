@@ -15,7 +15,7 @@
   var panel = q(".voice-panel"), mic = q(".voice-mic"), status = q(".voice-status"), area = q(".voice-text");
   var errorEl = q(".voice-error"), fillBtn = q(".voice-fill");
   var Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
-  var rec = null, listening = false, before = "";
+  var rec = null, listening = false, before = "", lastBy = "";
 
   function showError(message) { errorEl.textContent = message || ""; errorEl.classList.toggle("show", !!message); }
   function setStatus(message) { status.textContent = message; }
@@ -156,6 +156,7 @@
           return;
         }
         area.value = ((area.value.trim() ? area.value.trim() + " " : "") + res.text).trim();
+        lastBy = res.by || "";                          // update 178: show which reader heard it
         runFill();                                      // fill at once; the operator can correct the text and fill again
       })
       .catch(function () { mic.disabled = false; fillBtn.disabled = false; barDone(false); setStatus(""); showError(text.server); });
@@ -213,7 +214,10 @@
       if (field && field.classList) { field.classList.remove("voice-filled"); field.classList.add("voice-check"); }
     });
     if (check.length) note = (note ? note + " " : "") + text.checkOrange;
-    setStatus(text.filled.replace("{n}", count) + (note ? " " + note : ""));
+    var by = (lastBy || res.by || "").replace("photo-", "");
+    lastBy = "";
+    var byText = { openai: text.byOpenai, gemini: text.byGemini, ai: text.byAi, local: text.byLocal }[by];
+    setStatus(text.filled.replace("{n}", count) + (note ? " " + note : "") + (byText ? " · " + byText : ""));
   }
 
   function runFill() {

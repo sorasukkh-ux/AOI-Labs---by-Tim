@@ -7630,3 +7630,42 @@ class Update177(Base):
             self.assertEqual(r["check"], [])
             sent = json.loads(call.call_args.args[0].data.decode())
             self.assertEqual(sent["messages"][1]["content"][1]["type"], "image_url")
+
+
+class Update179(Base):
+    """Google Gemini (free tier) for voice and photos, faked here."""
+
+    def _reply(self, text):
+        fake = mock.MagicMock()
+        fake.__enter__.return_value.read.return_value = json.dumps(
+            {"candidates": [{"content": {"parts": [{"text": text}]}}]}, ensure_ascii=False).encode()
+        return fake
+
+    def test_gemini(self):
+        self.login("somchai.k", "factory1")
+        with mock.patch.dict(os.environ, {"AOI_GEMINI_API_KEY": "g-test", "AOI_OPENAI_API_KEY": ""}):
+            tok = self.token("/service/milling/new")
+            with mock.patch("app.models.gemini_api.urllib.request.urlopen", return_value=self._reply("อรุณ ข้าวหอมมะลิ 500 กิโล")) as call:
+                r = self.client.post("/voice/stt", data={"csrf_token": tok, "kind": "milling",
+                                     "audio": (io.BytesIO(b"x" * 100), "voice.m4a")}, content_type="multipart/form-data").get_json()
+            self.assertEqual((r["by"], r["text"]), ("gemini", "อรุณ ข้าวหอมมะลิ 500 กิโล"))
+            sent = call.call_args.args[0]
+            self.assertIn("gemini-flash-latest:generateContent", sent.full_url)
+            self.assertEqual(sent.headers["X-goog-api-key"], "g-test")
+            self.assertEqual(json.loads(sent.data)["contents"][0]["parts"][1]["inline_data"]["mime_type"], "audio/mp4")
+            note = json.dumps({"TEXT": "อรุณ มะลิ 80 กก.", "CUST_NAME": "อรุณ พงษ์ไพร", "RICE_VARIETY": "HM", "REGIST_PADDY": 80}, ensure_ascii=False)
+            with mock.patch("app.models.gemini_api.urllib.request.urlopen", return_value=self._reply(note)):
+                r = self.client.post("/voice/photo", data={"csrf_token": tok, "kind": "milling",
+                                     "photo": (io.BytesIO(b"\xff\xd8"), "n.jpg", "image/jpeg")}, content_type="multipart/form-data").get_json()
+            self.assertEqual((r["by"], r["fields"]["REGIST_PADDY"], r["fields"]["RICE_VARIETY"]), ("photo-gemini", "80", "HM"))
+            # unknown model name -> the stable one
+            err = urllib.error.HTTPError("u", 404, "nf", {}, io.BytesIO(b"{}"))
+            with mock.patch("app.models.gemini_api.urllib.request.urlopen", side_effect=[err, self._reply("ข้าวเหนียว")]) as call:
+                from app.models import gemini_api
+                self.assertEqual(gemini_api.transcribe(b"x", "v.webm"), "ข้าวเหนียว")
+            self.assertIn("gemini-2.5-flash", call.call_args.args[0].full_url)
+            quota = urllib.error.HTTPError("u", 429, "q", {}, io.BytesIO(b"{}"))
+            with mock.patch("app.models.gemini_api.urllib.request.urlopen", side_effect=quota):
+                r = self.client.post("/voice/stt", data={"csrf_token": tok, "kind": "milling",
+                                     "audio": (io.BytesIO(b"x" * 100), "voice.m4a")}, content_type="multipart/form-data")
+            self.assertIn("Gemini", r.get_json()["error"])

@@ -340,6 +340,21 @@ are kept in `AOITS_SYSLOG` (14 days), the checks in `AOITS_HEALTH` (7 days).
 customer's LINE when "Also send to the customer's LINE" is ticked (shown for customers linked to LINE); "Send to LINE
 only" sends without printing. The same public https address is needed as for the queue QR (update 47).
 
+## Google Gemini - free tier to try (update 179, DB 1.87)
+
+OpenAI needs credit before the first call. Gemini has a free tier: a key from **aistudio.google.com** (Get API key) in
+`.env` as `AOI_GEMINI_API_KEY` lets voice and photos be read by Gemini (`AOI_GEMINI_MODEL`, default
+`gemini-flash-latest`, falls back to `gemini-2.5-flash`). Order: ChatGPT -> Gemini -> Claude (photos) -> the NUC.
+The free tier is rate limited ("ใช้ Gemini ฟรีครบโควตาแล้ว") and Google may use what is sent on it to improve its products
+(the recordings / photos hold customer names and phones) - move to a paid key for daily use. `app/models/gemini_api.py`.
+
+## Voice / photo fixes (update 178, DB 1.87)
+
+- The NUC's install log showed "Thaweewat/whisper-th-medium-ct2 could not be loaded ([Errno 9] Bad file descriptor);
+  using medium": the models were loaded by every script that starts the app (the seed step of install-service), and the
+  download was cut off when the script ended. Now only the server (run.py) loads them, in the background.
+- The voice box says which reader was used: "อ่านโดย ChatGPT", "อ่านโดย Claude" or "อ่านโดยเครื่อง NUC (ออฟไลน์)".
+
 ## ChatGPT online for voice and photos (update 177, DB 1.87)
 
 The readers on the NUC are not good enough for Thai handwriting and names. With `AOI_OPENAI_API_KEY` in `.env`:
