@@ -2996,5 +2996,7 @@
  "phBad": "This picture can't be used. Take it again",
  "phLimit": "Photo limit for this hour reached. Wait a little",
  "phFail": "Couldn't read the photo. Try again (needs internet)",
- "phNothing": "Couldn't find any details in this photo. Take it closer, sharper and with enough light"
+ "phNothing": "Couldn't find any details in this photo. Take it closer, sharper and with enough light",
+ "phSlow": "Reading the photo took too long. Take it closer and sharper, or use voice instead",
+ "vcCheckOrange": "Orange fields may be misread: check them"
 }

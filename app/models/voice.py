@@ -225,23 +225,38 @@ def fix_address(text):
                     spans.update(range(m.start(), m.end()))
         return spans
 
-    for word in known:
+    # update 175: word by word first - a heard word (spaces around it, a prefix like ต. / บ้าน kept) close to a known
+    # place becomes that place; close means the first 3 letters agree and the length is within 1 (0.6), else 0.75
+    tokens = text.split(" ")
+    for n, token in enumerate(tokens):
+        m = re.match(r"^(ต\.|อ\.|จ\.|ตำบล|อำเภอ|จังหวัด|บ้าน)?(.*)$", token)
+        prefix, core = m.group(1) or "", m.group(2)
+        if len(core) < 4 or "เมือง" in core or re.search(r"\d", core) or any(w in core for w in known if len(w) >= 4):
+            continue
+        best = None
+        for word in known:
+            if len(word) < 5 or "เมือง" in word:
+                continue
+            ratio = SequenceMatcher(None, core, word).ratio()
+            close = core[:3] == word[:3] and abs(len(core) - len(word)) <= 1
+            if ratio >= (0.6 if close else 0.75) and (best is None or ratio > best[0]):
+                best = (ratio, word)
+        if best:
+            tokens[n] = prefix + best[1]
+    text = " ".join(tokens)
+    for word in known:                                # glued text (no spaces): only a close match inside a long run
         if len(word) < 5 or word in text or "เมือง" in word:
             continue
         keep = protected()
         best = None
-        for size in (len(word) + 1, len(word), len(word) - 1):      # longest window first: no letter left over
+        for size in (len(word) + 1, len(word), len(word) - 1):
             for i in range(0, max(0, len(text) - size) + 1):
                 part = text[i:i + size]
-                # whole syllables only: start on a consonant or a leading vowel, never leave a vowel / tone mark behind;
-                # never across a place that was heard right
-                if "เมือง" in part or not ("\u0e01" <= part[0] <= "\u0e2e" or "\u0e40" <= part[0] <= "\u0e44") or \
+                if " " in part or "เมือง" in part or not ("\u0e01" <= part[0] <= "\u0e2e" or "\u0e40" <= part[0] <= "\u0e44") or \
                         (i + size < len(text) and _COMBINING.match(text[i + size])) or keep.intersection(range(i, i + size)):
                     continue
                 ratio = SequenceMatcher(None, part, word).ratio()
-                # at the start of a word a loose match is enough; inside a run of Thai letters it must be close
-                edge = i == 0 or not ("\u0e01" <= text[i - 1] <= "\u0e4e") or re.search(r"(?:บ้าน|ตำบล|อำเภอ|จังหวัด)$", text[:i])
-                if ratio >= (0.6 if edge else 0.75) and (best is None or ratio > best[0] + 0.07):
+                if ratio >= 0.75 and (best is None or ratio > best[0] + 0.07):
                     best = (ratio, i, size)
         if best:
             _r, i, size = best
@@ -259,6 +274,8 @@ def rules_customer(text):
     if m:
         fields["LINE_ID"] = m.group(1)
     m, text = _take(r"(?:ระยะทาง|ระยะ|ห่าง(?:\s*จาก\s*โรงสี)?|distance)\s*(\d+(?:\.\d+)?)\s*%s?" % r"(?:กิโลเมตร|กิโล|กม\.?|km)", text)
+    if not m:                                         # update 175: "ทาง 3 กม." (ระยะ misread) also counts
+        m, text = _take(r"(?:\S{0,4}\s*)?ทาง\s*(\d+(?:\.\d+)?)\s*(?:กิโลเมตร|กิโล|กม\.?|km)", text)
     if not m:
         m, text = _take(r"(\d+(?:\.\d+)?)\s*%s" % KM, text)
     if m:
@@ -423,7 +440,8 @@ def parse(text, kind):
             info["name"] = cleaned.pop("CUST_NAME", None) or info.get("name")
             info["mobile"] = cleaned.pop("MOBILE_NO", None) or info.get("mobile")
         fields.update(cleaned)
-    result = {"text": norm, "fields": fields, "by": by, "customers": []}
+    result = {"text": norm, "fields": fields, "by": by, "customers": [],
+              "check": ["MOBILE_NO"] if "MOBILE_NO" in fields and len(re.sub(r"\D", "", fields["MOBILE_NO"])) != 10 else []}
     if kind == "milling":
         result["customers"] = [_customer_json(c) for c in match_customers(info.get("name"), info.get("mobile"))]
         result["name"], result["mobile"] = info.get("name") or "", info.get("mobile") or ""
@@ -437,17 +455,25 @@ PHOTO_PER_HOUR = 60
 _photo_log = {}                                     # user -> times of recent photos (a simple per-process limit)
 
 
-def photo_engine():
-    """update 173: "local" (Typhoon OCR in Ollama on this server, no internet), else "ai" (AI key), else None.
-    AOI_PHOTO_ENGINE=ai in .env prefers the AI service when both are there."""
+def photo_engines():
+    """update 175: the readers to try, best first. The AI service reads messy Thai handwriting far better than the
+    small model on the NUC (Tim's note: the NUC read 085 936 691 for 085 988 6991), so it goes first while the internet
+    is up, and the NUC's own reader takes over when it is not. AOI_PHOTO_ENGINE=local: only the NUC (never the
+    internet); =ai: only the AI service."""
     from . import ocr_local
-    prefer_ai = os.environ.get("AOI_PHOTO_ENGINE", "").strip().lower() == "ai"
+    mode = os.environ.get("AOI_PHOTO_ENGINE", "").strip().lower()
     has_ai = bool(current_app.config.get("AI_API_KEY"))
-    if prefer_ai and has_ai:
-        return "ai"
-    if ocr_local.available():
-        return "local"
-    return "ai" if has_ai else None
+    out = []
+    if has_ai and mode != "local":
+        out.append("ai")
+    if mode != "ai" and ocr_local.available():
+        out.append("local")
+    return out
+
+
+def photo_engine():
+    engines = photo_engines()
+    return engines[0] if engines else None
 
 
 def photo_ready():
@@ -504,11 +530,19 @@ def parse_photo(data, mime, kind, user_id=""):
     if len(recent) >= PHOTO_PER_HOUR:
         raise ValueError("phLimit")
     _photo_log[user_id] = recent + [now]
-    if engine == "local":                             # update 173: offline - the text, then the same rules as voice
-        from . import ocr_local
-        found = {"TEXT": ocr_local.read(data)}
-    else:
-        found = _photo_ai(data, mime, kind)
+    engines = photo_engines()
+    found = None
+    for engine in engines:                            # update 175: AI first, the NUC when the internet is down
+        try:
+            if engine == "local":                     # update 173: offline - the text, then the same rules as voice
+                from . import ocr_local
+                found = {"TEXT": ocr_local.read(data)}
+            else:
+                found = _photo_ai(data, mime, kind)
+            break
+        except ValueError:
+            if engine == engines[-1]:
+                raise
     written = clean_text(str(found.get("TEXT") or ""), MAX_TEXT)
     norm = normalize(written)
     if kind == "customer":                            # the rules fill what the AI left out
@@ -524,6 +558,13 @@ def parse_photo(data, mime, kind, user_id=""):
     fields.update(cleaned)
     fields.pop("LINE_ID", None)                       # update 169: not on the form any more
     result = {"text": written, "fields": fields, "by": "photo-" + engine, "customers": []}
+    # update 175: fields to check (orange on the page): everything the NUC's small model read, and a phone number
+    # without 10 digits
+    check = set(fields) if engine == "local" else set()
+    for key in ("MOBILE_NO",):
+        if key in fields and len(re.sub(r"\D", "", fields[key])) != 10:
+            check.add(key)
+    result["check"] = sorted(check)
     if kind == "milling":
         result["customers"] = [_customer_json(c) for c in match_customers(info.get("name"), info.get("mobile"))]
         result["name"], result["mobile"] = info.get("name") or "", info.get("mobile") or ""

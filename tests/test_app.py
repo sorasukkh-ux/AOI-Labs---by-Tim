@@ -7441,8 +7441,54 @@ class Update173(Base):
                 self.app.config["AI_API_KEY"] = "k"
                 self.assertEqual(voice.photo_engine(), "ai")
             with mock.patch.object(ocr_local, "available", return_value=True):
-                self.assertEqual(voice.photo_engine(), "local")
+                self.assertEqual(voice.photo_engines(), ["ai", "local"])           # update 175: AI first, NUC as fallback
                 with mock.patch.dict(os.environ, {"AOI_PHOTO_ENGINE": "ai"}):
-                    self.assertEqual(voice.photo_engine(), "ai")
+                    self.assertEqual(voice.photo_engines(), ["ai"])
+                with mock.patch.dict(os.environ, {"AOI_PHOTO_ENGINE": "local"}):
+                    self.assertEqual(voice.photo_engines(), ["local"])
         with mock.patch.dict(os.environ, {"AOI_PHOTO_LOCAL": "0"}):
             self.assertFalse(ocr_local.available())
+
+
+class Update174(Base):
+    """Offline photo reading too slow: the picture is shrunk to 960 px before Ollama, the model kept loaded."""
+
+    def test_shrink_and_options(self):
+        from PIL import Image
+        from app.models import ocr_local
+        buf = io.BytesIO()
+        Image.new("RGB", (3000, 2000), (255, 255, 255)).save(buf, "JPEG")
+        small = ocr_local.shrink(buf.getvalue())
+        self.assertEqual(max(Image.open(io.BytesIO(small)).size), 960)
+        self.assertEqual(ocr_local.shrink(b"not a picture"), b"not a picture")
+        fake = mock.MagicMock()
+        fake.__enter__.return_value.read.return_value = json.dumps({"message": {"content": "ข้าวเปลือก 80 กก."}}).encode()
+        with mock.patch("app.models.ocr_local.urllib.request.urlopen", return_value=fake) as call:
+            self.assertEqual(ocr_local.read(buf.getvalue()), "ข้าวเปลือก 80 กก.")
+        sent = json.loads(call.call_args.args[0].data.decode())
+        self.assertEqual((sent["keep_alive"], sent["options"]["num_ctx"]), ("60m", 4096))
+
+
+class Update175(Base):
+    """Tim's handwritten note: AI first with the NUC as fallback, fields read by the NUC marked to check, a 9-digit
+    phone marked, 'ซอย ทาง 3 กม.' read as the distance, and no place 'corrected' into another (สำโรง stays)."""
+
+    def test_note(self):
+        from app.models import voice, ocr_local
+        with self.app.app_context():
+            f = voice.rules_customer(voice.normalize("ชื่อ นาย หมาน คำจันทร์ โทร 085 936 691 ที่อยู่ สำโรง กิ่ง หมู่ 2 ซอย ทาง 3 กม."))
+            self.assertEqual((f["ADDRESS"], f["DISTANCE_KM"]), ("สำโรง กิ่ง หมู่ 2", "3"))
+            self.assertEqual(voice.fix_address("บ้านสาวะหิว หมู่ 8"), "บ้านสาวะถี หมู่ 8")
+        self.app.config["AI_API_KEY"] = "k"
+        self.login("admin")
+        tok = self.token("/admin/customers/new")
+        local_reply = mock.MagicMock()
+        local_reply.__enter__.return_value.read.return_value = json.dumps(
+            {"message": {"content": "ชื่อ นาย หมาน คำจันทร์ โทร 085 936 691 ที่อยู่ สำโรง กิ่ง หมู่ 2 ซอย ทาง 3 กม."}}, ensure_ascii=False).encode()
+        with mock.patch.object(ocr_local, "available", return_value=True), \
+                mock.patch("app.models.voice.urllib.request.urlopen", side_effect=urllib.error.URLError("no internet")), \
+                mock.patch("app.models.ocr_local.urllib.request.urlopen", return_value=local_reply):
+            r = self.client.post("/voice/photo", data={"csrf_token": tok, "kind": "customer",
+                                 "photo": (io.BytesIO(b"\xff\xd8"), "n.jpg", "image/jpeg")}, content_type="multipart/form-data").get_json()
+        self.assertEqual(r["by"], "photo-local")                                   # no internet: the NUC read it
+        self.assertEqual(r["check"], ["ADDRESS", "CUST_NAME", "DISTANCE_KM", "MOBILE_NO"])

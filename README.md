@@ -340,6 +340,28 @@ are kept in `AOITS_SYSLOG` (14 days), the checks in `AOITS_HEALTH` (7 days).
 customer's LINE when "Also send to the customer's LINE" is ticked (shown for customers linked to LINE); "Send to LINE
 only" sends without printing. The same public https address is needed as for the queue QR (update 47).
 
+## Photo: best reader first, NUC as fallback (update 175, DB 1.86)
+
+Tim's handwritten note ("ชื่อ นายแหมาน คำจันทร์ / โทร 085 988 6991 / ที่อยู่ สาวะถี หมู่ 8 / ระยะทาง 3 กม.") was read by the
+NUC's small model as "นาย หมาน คำจันทร์ โทร 085 936 691 ที่อยู่ สำโรง กิ่ง หมู่ 2 ซอย ทาง 3 กม." - messy Thai handwriting is
+beyond a 3B model on a CPU.
+- Photos now go to the AI service first (reads handwriting well, about 5-10 s) whenever the AI key is set and the
+  internet is up; without internet the NUC's reader takes over automatically. `AOI_PHOTO_ENGINE=local` = never use
+  the internet; `=ai` = AI only.
+- Fields read by the NUC's reader, and any phone number without 10 digits, turn **orange** ("check"), not green.
+- "ซอย ทาง 3 กม." is read as distance 3; place correction is word by word and only for close words (first 3 letters
+  the same) so a real place like สำโรง is no longer changed into สำราญ.
+
+## Faster offline photo reading (update 174, DB 1.86)
+
+On the NUC a photo stayed at "กำลังอ่านรูป… 97%" for too long. The picture size decides the work for the model on a CPU:
+- the phone now sends 960 px (not 1600) when the NUC reads the photo, and the server shrinks it again if needed
+  (`AOI_OCR_MAX_SIDE`, default 960) - about a third of the picture tokens;
+- the model stays loaded (keep_alive 60 min) and is loaded when AOI starts, so the first photo does not wait for loading;
+- shorter answers (num_predict 400, num_ctx 4096); the time each photo took is written to the log
+  ("Local photo reading took N s");
+- after 170 s the page stops waiting and suggests voice; ปิด stops a photo that is still being read.
+
 ## Photos read offline on the NUC (update 173, DB 1.86)
 
 Tim needs the photo option without internet. Photos are now read on the NUC by **Typhoon OCR** (SCB 10X, open model for

@@ -17,7 +17,7 @@ import urllib.error
 import urllib.request
 
 DEFAULT_MODEL = "scb10x/typhoon-ocr1.5-3b"
-TIMEOUT = 240                         # seconds: a photo takes from a few seconds to about a minute on the NUC's CPU
+TIMEOUT = 150                         # seconds: a photo takes from a few seconds to about a minute on the NUC's CPU
 PROMPT = ("Extract all text from the image.\n\nInstructions:\n- Only return the clean Markdown.\n"
           "- Keep the text exactly as written, in Thai or English, including numbers and units.\n"
           "- Do not add any explanation.")
@@ -65,10 +65,51 @@ def _plain(markdown):
     return re.sub(r"\s+", " ", text).strip()
 
 
+MAX_SIDE = int(os.environ.get("AOI_OCR_MAX_SIDE", "960") or 960)
+KEEP_ALIVE = "60m"                    # keep the model in memory between photos (loading it takes many seconds)
+
+
+def shrink(data):
+    """update 174: the picture size decides the work: a 1600 px photo is ~2,500 picture tokens and took minutes on the
+    NUC's CPU; at 960 px it is ~1,000 and a note is still readable. Returns JPEG bytes."""
+    import io
+    try:
+        from PIL import Image, ImageOps
+        img = ImageOps.exif_transpose(Image.open(io.BytesIO(data))).convert("RGB")
+        scale = min(1.0, MAX_SIDE / float(max(img.size)))
+        if scale < 1.0:
+            img = img.resize((int(img.width * scale), int(img.height * scale)), Image.LANCZOS)
+        out = io.BytesIO()
+        img.save(out, "JPEG", quality=85)
+        return out.getvalue()
+    except Exception:                                          # not readable here: let Ollama try the original
+        return data
+
+
+def warm_up():
+    """Loads the model into memory in the background (AOI start), so the first photo does not wait for loading."""
+    import threading
+
+    def work():
+        try:
+            if available():
+                req = urllib.request.Request(base_url() + "/api/generate", method="POST", headers={"content-type": "application/json"},
+                                             data=json.dumps({"model": model_name(), "keep_alive": KEEP_ALIVE}).encode("utf-8"))
+                urllib.request.urlopen(req, timeout=180).read()
+        except Exception:
+            pass
+    if enabled():
+        threading.Thread(target=work, daemon=True).start()
+
+
 def read(data):
     """Photo bytes (JPEG / PNG) -> the text on it. Raises ValueError("phFail") when Ollama cannot read it."""
     import base64
-    body = {"model": model_name(), "stream": False, "options": {"temperature": 0.1, "num_predict": 600},
+    import logging
+    started = time.time()
+    data = shrink(data)
+    body = {"model": model_name(), "stream": False, "keep_alive": KEEP_ALIVE,
+            "options": {"temperature": 0.1, "num_predict": 400, "num_ctx": 4096},
             "messages": [{"role": "user", "content": PROMPT, "images": [base64.b64encode(data).decode("ascii")]}]}
     req = urllib.request.Request(base_url() + "/api/chat", data=json.dumps(body).encode("utf-8"), method="POST",
                                  headers={"content-type": "application/json"})
@@ -80,4 +121,5 @@ def read(data):
         logging.getLogger("aoi.ocr").warning("Local photo reading failed: %s", error)
         _cache.update(at=0.0)                                  # look again next time
         raise ValueError("phFail")
+    logging.getLogger("aoi.ocr").warning("Local photo reading took %.0f s (%d KB picture)", time.time() - started, len(data) // 1024)
     return _plain((reply.get("message") or {}).get("content", ""))

@@ -1969,3 +1969,4 @@ tr.bd-today td { background: #fdf2f8; }
 /* update 172: speak or take a photo of the note */
 .voice-open-row { display: flex; gap: 8px; }
 .voice-open-row .action { flex: 1 1 0; width: auto; font-size: 16px; }
+.voice-check { outline: 2px solid var(--warn-text); background: var(--warn-bg) !important; }

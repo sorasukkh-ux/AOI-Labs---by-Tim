@@ -58,6 +58,8 @@ def create_app(overrides=None):
     app.jinja_env.globals["photo_engine"] = lambda: _voice.photo_engine()
     if not app.config.get("TESTING"):
         stt.preload()
+        from .models import ocr_local                    # update 174: the photo model loaded before the first photo
+        ocr_local.warm_up()
 
     from . import scheduler
     scheduler.start(app)

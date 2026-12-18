@@ -169,8 +169,9 @@
 
   // ----- filling the form -----
   function mark(field) {
+    field.classList.remove("voice-check");
     field.classList.add("voice-filled");
-    var clear = function () { field.classList.remove("voice-filled"); field.removeEventListener("focus", clear); };
+    var clear = function () { field.classList.remove("voice-filled", "voice-check"); field.removeEventListener("focus", clear); };
     field.addEventListener("focus", clear);
   }
   function setField(name, value) {
@@ -204,8 +205,14 @@
         note = text.newCustomer;
       }
     }
-    var fields = res.fields || {};
+    var fields = res.fields || {}, check = res.check || [];
     ORDER.forEach(function (name) { if (fields[name] !== undefined && setField(name, String(fields[name]))) count++; });
+    // update 175: fields to check (read by the NUC's small model, or a phone number without 10 digits) turn orange
+    check.forEach(function (name) {
+      var field = form.elements[name];
+      if (field && field.classList) { field.classList.remove("voice-filled"); field.classList.add("voice-check"); }
+    });
+    if (check.length) note = (note ? note + " " : "") + text.checkOrange;
     setStatus(text.filled.replace("{n}", count) + (note ? " " + note : ""));
   }
 
@@ -229,13 +236,15 @@
   fillBtn.addEventListener("click", runFill);
 
   // ----- update 172: a photo of a handwritten note, read by the AI service on the server -----
+  var photoCancel = null;
+  q(".voice-close").addEventListener("click", function () { if (photoCancel) photoCancel(); });   // ปิด stops a slow photo
   var photoBtn = q(".voice-photo-btn"), photoInput = q(".voice-photo-input"), photoUrl = box.getAttribute("data-photo-url");
-  function shrink(file) {
+  function shrink(file, maxSide) {
     // a phone photo is several MB: send it at most 1600 px wide/high as JPEG (enough to read handwriting)
     return new Promise(function (resolve) {
       var img = new Image(), url = URL.createObjectURL(file);
       img.onload = function () {
-        var scale = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+        var scale = Math.min(1, (maxSide || 1600) / Math.max(img.naturalWidth, img.naturalHeight));
         var canvas = document.createElement("canvas");
         canvas.width = Math.round(img.naturalWidth * scale); canvas.height = Math.round(img.naturalHeight * scale);
         canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
@@ -253,24 +262,32 @@
       if (!file) return;
       panel.hidden = false; showError("");
       if (listening) { if (canRecord) recordStop(); else stop(); }
-      shrink(file).then(function (blob) {
+      var local = Number(box.getAttribute("data-photo-secs")) > 15;   // update 174: read on the NUC: a smaller picture
+      var ctrl = window.AbortController ? new AbortController() : null, cancelled = false;
+      var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 170000) : null;
+      photoCancel = function () { cancelled = true; if (ctrl) ctrl.abort(); };
+      shrink(file, local ? 960 : 1600).then(function (blob) {
         var data = new FormData();
         data.set("photo", blob, "note.jpg"); data.set("kind", kind); data.set("csrf_token", box.getAttribute("data-csrf"));
         photoBtn.disabled = true; mic.disabled = true; fillBtn.disabled = true;
         var barDone = barStart(0, Number(box.getAttribute("data-photo-secs")) || 8, text.reading);
-        return fetch(photoUrl, { method: "POST", body: data, credentials: "same-origin",
+        return fetch(photoUrl, { method: "POST", body: data, credentials: "same-origin", signal: ctrl ? ctrl.signal : undefined,
           headers: { "Accept": "application/json", "X-CSRF-Token": box.getAttribute("data-csrf") } })
           .then(function (r) { return r.json(); })
           .then(function (res) {
+            clearTimeout(timer); photoCancel = null;
             barDone(res.ok);
             photoBtn.disabled = false; mic.disabled = false; fillBtn.disabled = false;
             if (!res.ok) { setStatus(""); showError(res.error || text.server); return; }
             area.value = res.text || area.value;
             fill(res);                                  // the AI's own reading of the note fills the fields
           });
-      }).catch(function () {
+      }).catch(function (error) {
+        clearTimeout(timer); photoCancel = null;
         photoBtn.disabled = false; mic.disabled = false; fillBtn.disabled = false;
-        bar.hidden = true; setStatus(""); showError(text.server);
+        bar.hidden = true; setStatus("");
+        if (cancelled) return;
+        showError(error && error.name === "AbortError" ? text.photoSlow : text.server);
       });
     });
   }
