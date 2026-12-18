@@ -7642,6 +7642,8 @@ class Update179(Base):
         return fake
 
     def test_gemini(self):
+        from app.models import gemini_api
+        gemini_api._working.clear()
         self.login("somchai.k", "factory1")
         with mock.patch.dict(os.environ, {"AOI_GEMINI_API_KEY": "g-test", "AOI_OPENAI_API_KEY": ""}):
             tok = self.token("/service/milling/new")
@@ -7663,9 +7665,27 @@ class Update179(Base):
             with mock.patch("app.models.gemini_api.urllib.request.urlopen", side_effect=[err, self._reply("ข้าวเหนียว")]) as call:
                 from app.models import gemini_api
                 self.assertEqual(gemini_api.transcribe(b"x", "v.webm"), "ข้าวเหนียว")
-            self.assertIn("gemini-2.5-flash", call.call_args.args[0].full_url)
+            self.assertIn("gemini-3.5-flash-lite", call.call_args.args[0].full_url)
             quota = urllib.error.HTTPError("u", 429, "q", {}, io.BytesIO(b"{}"))
             with mock.patch("app.models.gemini_api.urllib.request.urlopen", side_effect=quota):
                 r = self.client.post("/voice/stt", data={"csrf_token": tok, "kind": "milling",
                                      "audio": (io.BytesIO(b"x" * 100), "voice.m4a")}, content_type="multipart/form-data")
             self.assertIn("Gemini", r.get_json()["error"])
+
+
+class Update180(Base):
+    """Gemini: the model Google names in its 404 answer is tried next, and the working one is kept."""
+
+    def test_named_model(self):
+        from app.models import gemini_api
+        gemini_api._working.clear()
+        ok = mock.MagicMock()
+        ok.__enter__.return_value.read.return_value = json.dumps({"candidates": [{"content": {"parts": [{"text": "ข้าว"}]}}]}).encode()
+        gone = lambda: urllib.error.HTTPError("u", 404, "nf", {}, io.BytesIO(
+            b'{"error": {"message": "This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.6-flash for the latest"}}'))
+        with mock.patch.dict(os.environ, {"AOI_GEMINI_API_KEY": "g", "AOI_GEMINI_MODEL": ""}), \
+                mock.patch("app.models.gemini_api.urllib.request.urlopen", side_effect=[gone(), ok]) as call:
+            self.assertEqual(gemini_api.transcribe(b"x", "v.webm"), "ข้าว")
+            self.assertIn("gemini-3.6-flash:", call.call_args.args[0].full_url)
+        self.assertEqual(gemini_api._working["model"], "gemini-3.6-flash")
+        gemini_api._working.clear()

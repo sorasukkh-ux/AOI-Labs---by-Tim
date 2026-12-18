@@ -340,6 +340,13 @@ are kept in `AOITS_SYSLOG` (14 days), the checks in `AOITS_HEALTH` (7 days).
 customer's LINE when "Also send to the customer's LINE" is ticked (shown for customers linked to LINE); "Send to LINE
 only" sends without printing. The same public https address is needed as for the queue QR (update 47).
 
+## Gemini model name (update 180, DB 1.87)
+
+On the NUC every Gemini call failed: `gemini-flash-latest` and `gemini-2.5-flash` answered 404 ("no longer available to
+new users ... use models/gemini-3.5-flash-lite"), so AOI fell back to the NUC's reader. Now a 404 tries the model
+Google names in its answer, then gemini-3.5-flash-lite / 3.6-flash / 3.8-flash / 2.5-flash, and keeps the one that
+works. `AOI_GEMINI_MODEL` in `.env` still picks one directly.
+
 ## Google Gemini - free tier to try (update 179, DB 1.87)
 
 OpenAI needs credit before the first call. Gemini has a free tier: a key from **aistudio.google.com** (Get API key) in
