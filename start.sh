@@ -113,6 +113,20 @@ if [ "${1:-}" = "install-service" ]; then
       echo "   faster-whisper could not be installed; voice forms use the phone's own recognition"
     fi
   fi
+  # update 173: read photos of notes offline - Typhoon OCR in Ollama on this server; AOI_PHOTO_LOCAL=0 in .env skips it
+  if ! grep -q '^AOI_PHOTO_LOCAL=0' .env 2>/dev/null; then
+    OCR_MODEL=$(grep -E '^AOI_OCR_MODEL=' .env 2>/dev/null | cut -d= -f2 || true); OCR_MODEL=${OCR_MODEL:-scb10x/typhoon-ocr1.5-3b}
+    echo "== Offline photo reading (Ollama + $OCR_MODEL; the first time downloads about 2-3 GB, please wait)"
+    if ! command -v ollama >/dev/null 2>&1; then
+      curl -fsSL https://ollama.com/install.sh | sh >/tmp/aoi-ollama.log 2>&1 || echo "   Ollama could not be installed (tail /tmp/aoi-ollama.log)"
+    fi
+    if command -v ollama >/dev/null 2>&1; then
+      sudo systemctl enable --now ollama >/dev/null 2>&1 || true
+      for i in $(seq 1 20); do curl -fs http://127.0.0.1:11434/api/tags >/dev/null 2>&1 && break; sleep 1; done
+      if ollama pull "$OCR_MODEL" >/tmp/aoi-ollama.log 2>&1; then echo "   ready"; else
+        echo "   the model could not be downloaded (tail /tmp/aoi-ollama.log); photos use the AI key + internet for now"; fi
+    fi
+  fi
   sudo tee /etc/systemd/system/aoi.service >/dev/null <<UNIT
 [Unit]
 Description=AOI Labs server

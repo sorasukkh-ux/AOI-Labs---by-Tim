@@ -48,3 +48,25 @@ def speech_to_text():
     if not text:
         return jsonify({"ok": False, "error": t("vcNoSpeech")}), 422
     return jsonify({"ok": True, "text": text})
+
+
+@bp.route("/photo", methods=["POST"])
+def photo():
+    """Update 172: a photo of a handwritten note -> the form fields (AI vision). Nothing is saved, the photo is not kept."""
+    if not current_user():
+        abort(401)
+    kind = request.form.get("kind", "milling")
+    if kind not in ALLOWED:
+        abort(400)
+    if not any(can(menu, action) for menu, action in ALLOWED[kind]):
+        abort(403)
+    image = request.files.get("photo")
+    data = image.read(voice.PHOTO_MAX + 1) if image else b""
+    mime = (image.mimetype if image else "") or "image/jpeg"
+    try:
+        result = voice.parse_photo(data, mime, kind, current_user()["USER_ID"])
+    except ValueError as error:
+        key = str(error)
+        return jsonify({"ok": False, "error": t(key)}), 503 if key == "phOff" else 422
+    result["ok"] = True
+    return jsonify(result)

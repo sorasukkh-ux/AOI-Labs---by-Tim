@@ -2975,7 +2975,7 @@
  "vcPickCustomer": "Several customers match: pick one from the list",
  "vcNewCustomer": "Customer not found: you can register a new customer",
  "vcPh": "What you say appears here (you can edit it)",
- "vcHintMilling": "Example: \"Somchai Jaidee, 081 234 5678, jasmine, 28 times 2 plus 5 kilos, bran 10 kilos, deliver, distance 5 km\"",
+ "vcHintMilling": "Example: \"Name Somchai Jaidee, jasmine, paddy 80 kilos, priority high, bran 5 kilos, broken 2 kilos, take away\" (any order)",
  "vcHintCustomer": "Example: \"Name Somchai Jaidee, phone 081 234 5678, address Ban Nong Ruea Moo 8 Sawathi, distance 12 km\"",
  "vcFill": "Fill in",
  "vcClear": "Clear",
@@ -2989,5 +2989,12 @@
  "vcSttSize": "Too long: keep it under a minute",
  "vcSttFail": "Couldn't turn the voice into text. Try again",
  "custNewTitle": "Register a new customer",
- "custBackList": "Back to the customer list"
+ "custBackList": "Back to the customer list",
+ "phOpen": "Photo of a note",
+ "phReading": "Reading the photo…",
+ "phOff": "AI is not set up (AOI_AI_API_KEY), so photos cannot be read",
+ "phBad": "This picture can't be used. Take it again",
+ "phLimit": "Photo limit for this hour reached. Wait a little",
+ "phFail": "Couldn't read the photo. Try again (needs internet)",
+ "phNothing": "Couldn't find any details in this photo. Take it closer, sharper and with enough light"
 }

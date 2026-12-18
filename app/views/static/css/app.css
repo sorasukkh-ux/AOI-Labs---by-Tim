@@ -1959,3 +1959,13 @@ tr.bd-today td { background: #fdf2f8; }
 .voice-progress::-webkit-progress-bar { background: var(--border); border-radius: 7px; }
 .voice-progress::-webkit-progress-value { background: var(--accent); border-radius: 7px; transition: width 0.15s linear; }
 .voice-progress::-moz-progress-bar { background: var(--accent); border-radius: 7px; }
+
+/* update 170: iPhone Safari zooms the page into any field with text under 16 px when it is tapped - phones and
+   tablets get 16 px in every field, so tapping a field no longer zooms in */
+@media (pointer: coarse) {
+  input, select, textarea, .voice-text { font-size: 16px !important; }
+}
+
+/* update 172: speak or take a photo of the note */
+.voice-open-row { display: flex; gap: 8px; }
+.voice-open-row .action { flex: 1 1 0; width: auto; font-size: 16px; }

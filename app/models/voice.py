@@ -9,6 +9,7 @@ anything it leaves out, and the rules alone are used if the AI service fails.
 Nothing is saved here: the page fills the fields and the operator checks them and saves as usual.
 """
 import json
+import os
 import re
 import urllib.error
 import urllib.request
@@ -87,6 +88,8 @@ def normalize(text):
     for pattern, op in ((r"\bdivided\s+by\b", "/"), (r"\btimes\b", "*"), (r"\bplus\b", "+"), (r"\bminus\b", "-")):
         text = re.sub(pattern, " %s " % op, text, flags=re.I)
     text = re.sub(r"(?<=\d)\s*[x×]\s*(?=\d)", " * ", text)
+    # update 170: hesitation sounds the speech model writes down ("อ่า", "เอ่อ")
+    text = re.sub(r"(?:^|(?<=\s))(?:อ่า+|เอ่อ+|อืม+|เอ้อ|อ้า+|อะ+|um+|uh+)(?=\s|$)", " ", text)
     text = re.sub(r"[ \t]+", " ", text).strip()
     return text
 
@@ -135,7 +138,7 @@ VARIETY_WORDS = ((var.JASMINE, r"หอมมะลิ|มะลิ|ข้าว
                  (var.GLUTINOUS, r"ข้าวเหนียว|เหนียว|glutinous|sticky"),
                  (var.WHITE, r"ข้าวขาว|ข้าวเจ้า|white rice|\bwhite\b"))
 NAME_STOP = (r"เบอร์|โทร|ข้าว|หอมมะลิ|มะลิ|เหนียว|ที่อยู่|บ้านเลขที่|หมู่|ตำบล|อำเภอ|จังหวัด|ไลน์|line|ระยะ|ส่ง\s*(?:ถึง|ที่)?\s*บ้าน|"
-             r"จัดส่ง|รับเอง|มารับ|น้ำหนัก|ด่วน|ไม่รีบ|phone|tel|mobile|address|jasmine|glutinous|sticky|white|deliver|\d")
+             r"จัดส่ง|รับเอง|มารับ|น้ำหนัก|ด่วน|ไม่รีบ|วิธี\s*รับ|พันธุ์|ระดับ|ความ\s*สำคัญ|รับ\s*รำ|รับ\s*ปลาย|รับ\s*สินค้า|phone|tel|mobile|address|jasmine|glutinous|sticky|white|deliver|\d")
 NAME_PREFIX = r"^\s*(?:ลูกค้า\s*ชื่อ|ลูกค้า|ชื่อ|customer(?:\s+name)?|name)\s*[:]?\s*"
 TITLES = r"^(?:นางสาว|น\.ส\.|นาย|นาง|คุณ|ลุง|ป้า|พี่|แม่|พ่อ|mr\.?|mrs\.?|ms\.?)\s*"
 
@@ -191,35 +194,49 @@ _ADDR_SKIP = re.compile(r"^(?:หมู่|ม\.|ต\.|อ\.|จ\.|ตำบล|
 
 
 def places():
-    """Place words to correct against: a starting list around the mill plus the words in customers' addresses."""
-    words = set(BASE_PLACES)
+    """Place words to correct against: a starting list around the mill plus words found in at least two customers'
+    addresses (update 170: a word typed once may be a typo - "สางะถี" once turned a correct "สาวะถี" into the typo)."""
+    count = {}
     try:
         rows = list(col(Customer.COL).find({"CUST_STATUS": {"$ne": DELETED}}, {"ADDRESS": 1, "_id": 0}))
     except RuntimeError:                                  # no app / database (the rules on their own)
         rows = []
     for c in rows:
-        for word in re.split(r"\s+", c.get("ADDRESS") or ""):
+        for word in set(re.split(r"\s+", c.get("ADDRESS") or "")):
             word = re.sub(r"^(?:ต\.|อ\.|จ\.|ตำบล|อำเภอ|จังหวัด|บ้าน)", "", word).strip(" ,.")
             if len(word) >= 4 and not re.search(r"[\d/]", word) and not _ADDR_SKIP.match(word):
-                words.add(word)
-    return words
+                count[word] = count.get(word, 0) + 1
+    return set(BASE_PLACES) | {w for w, n in count.items() if n >= 2}
 
 
 def fix_address(text):
-    """'สาวะหิวเมืองที่ 8' -> 'สาวะถี หมู่ที่ 8': a heard word close to a known place becomes that place, and
-    'เมืองที่ <number>' (never an address) is 'หมู่ที่ <number>'."""
+    """'บ้านสาวะหิวเมืองที่ 8' -> 'บ้านสาวะถี หมู่ที่ 8': a heard word close to a known place becomes that place;
+    'เมืองที่ <n>' and '(ศูนย์) โมง <n>' (misheard หมู่) become 'หมู่ <n>'. A known place heard right is never touched."""
     from difflib import SequenceMatcher
     text = re.sub(r"เมือง\s*ที่\s*(\d+)", r" หมู่ที่ \1", text)
-    for word in sorted(places(), key=len, reverse=True):
+    text = re.sub(r"(?<![\d.])0\s*โมง\s*(\d+)", r" หมู่ \1", text)
+    known = sorted(places(), key=len, reverse=True)
+
+    def protected():
+        spans = set()
+        for w in known:
+            if len(w) >= 4:
+                for m in re.finditer(re.escape(w), text):
+                    spans.update(range(m.start(), m.end()))
+        return spans
+
+    for word in known:
         if len(word) < 5 or word in text or "เมือง" in word:
             continue
+        keep = protected()
         best = None
         for size in (len(word) + 1, len(word), len(word) - 1):      # longest window first: no letter left over
             for i in range(0, max(0, len(text) - size) + 1):
                 part = text[i:i + size]
-                # whole syllables only: start on a consonant or a leading vowel, never leave a vowel / tone mark behind
+                # whole syllables only: start on a consonant or a leading vowel, never leave a vowel / tone mark behind;
+                # never across a place that was heard right
                 if "เมือง" in part or not ("\u0e01" <= part[0] <= "\u0e2e" or "\u0e40" <= part[0] <= "\u0e44") or \
-                        (i + size < len(text) and _COMBINING.match(text[i + size])):
+                        (i + size < len(text) and _COMBINING.match(text[i + size])) or keep.intersection(range(i, i + size)):
                     continue
                 ratio = SequenceMatcher(None, part, word).ratio()
                 # at the start of a word a loose match is enough; inside a run of Thai letters it must be close
@@ -276,7 +293,9 @@ def rules_milling(text):
     if m and len(m.group(1).strip()) >= 2:
         fields["DELIVERY_ADDRESS"] = clean_text(fix_address(m.group(1).strip(" ,.-:")), 200)
     for name, pattern in (("BRAN_ORDER", r"รำ(?:ข้าว)?|bran"), ("BROKE_ORDER", r"ปลาย(?:ข้าว)?|broken(?: rice)?")):
-        m, text = _take(r"(?:%s)\s*(?:เอา|ซื้อ|รับ|ด้วย|take)?\s*(%s)\s*%s?" % (pattern, EXPR, KG), text)
+        # update 171: the form's own words too - "รับรำกลับ 5 กิโลกรัม", "รับปลายข้าวกลับ 2"
+        m, text = _take(r"(?:รับ|เอา|ซื้อ)?\s*(?:%s)\s*(?:กลับ(?:บ้าน)?|เอา|ซื้อ|รับ|ด้วย|take)?\s*(?:ได้)?\s*(%s)\s*%s?"
+                        % (pattern, EXPR, KG), text)
         if m and _value(m.group(1)) is not None:
             fields[name] = _value(m.group(1))
     # the sack count is not the paddy weight: take it out so it is not read as kilos
@@ -290,11 +309,16 @@ def rules_milling(text):
         if re.search(pattern, text, re.I):
             fields["RICE_VARIETY"] = code
             break
-    if re.search(r"ส่ง\s*(?:ถึง|ที่)?\s*บ้าน|จัดส่ง|ไปส่ง|ส่งให้|เดลิเวอรี่|deliver", text, re.I):
-        fields["ORDER_TYPE"] = "D"
-    elif re.search(r"รับเอง|มารับ|เอากลับเอง|รอรับ|take ?away|pick ?up", text, re.I):
+    if re.search(r"รับ\s*สินค้า\s*เอง|รับเอง|มารับ|เอากลับเอง|รอรับ|take ?away|pick ?up", text, re.I):
         fields["ORDER_TYPE"] = "T"
-    if re.search(r"ไม่ด่วน|ไม่รีบ|not urgent", text, re.I):
+    elif re.search(r"ส่ง\s*(?:ถึง|ที่)?\s*บ้าน|จัดส่ง|ไปส่ง|ส่งให้|เดลิเวอรี่|deliver", text, re.I):
+        fields["ORDER_TYPE"] = "D"
+    # update 171: "ระดับความสำคัญ สูง" - the words of the form's own choices (ด่วนมาก / สูง / ปานกลาง / ต่ำ)
+    level = re.search(r"(?:ระดับ)?\s*ความ\s*สำคัญ\s*(?:คือ|เป็น|ระดับ)?\s*(ด่วนมาก|ด่วนที่สุด|เร่งด่วน|ด่วน|สูง|ปานกลาง|กลาง|ต่ำ|น้อย)", text)
+    if level:
+        fields["MILL_PRIORITY"] = {"ด่วนมาก": "U", "ด่วนที่สุด": "U", "เร่งด่วน": "U", "ด่วน": "U", "สูง": "H", "ปานกลาง": "M",
+                                   "กลาง": "M", "ต่ำ": "L", "น้อย": "L"}[level.group(1)]
+    elif re.search(r"ไม่ด่วน|ไม่รีบ|not urgent", text, re.I):
         fields["MILL_PRIORITY"] = "L"
     elif re.search(r"ด่วนมาก|ด่วนที่สุด|ด่วนสุด|very urgent", text, re.I):
         fields["MILL_PRIORITY"] = "U"
@@ -403,4 +427,106 @@ def parse(text, kind):
     if kind == "milling":
         result["customers"] = [_customer_json(c) for c in match_customers(info.get("name"), info.get("mobile"))]
         result["name"], result["mobile"] = info.get("name") or "", info.get("mobile") or ""
+    return result
+
+
+# ---------- update 172: read a photo of a handwritten note (AI vision) ----------
+PHOTO_MAX = 6 * 1024 * 1024
+PHOTO_TYPES = ("image/jpeg", "image/png", "image/webp", "image/gif")
+PHOTO_PER_HOUR = 60
+_photo_log = {}                                     # user -> times of recent photos (a simple per-process limit)
+
+
+def photo_engine():
+    """update 173: "local" (Typhoon OCR in Ollama on this server, no internet), else "ai" (AI key), else None.
+    AOI_PHOTO_ENGINE=ai in .env prefers the AI service when both are there."""
+    from . import ocr_local
+    prefer_ai = os.environ.get("AOI_PHOTO_ENGINE", "").strip().lower() == "ai"
+    has_ai = bool(current_app.config.get("AI_API_KEY"))
+    if prefer_ai and has_ai:
+        return "ai"
+    if ocr_local.available():
+        return "local"
+    return "ai" if has_ai else None
+
+
+def photo_ready():
+    return photo_engine() is not None
+
+
+def _photo_ai(data, mime, kind):
+    """The note in the photo -> {"text": what is written, plus the form fields}. Raises ValueError(text key)."""
+    import base64
+    config = current_app.config
+    system = ("You read a photo of a note from a Thai rice mill (usually handwritten Thai, sometimes printed or English) "
+              "and fill a form. Reply with one JSON object only, no other text. Key TEXT: everything written on the note, "
+              "as one line, in the note's own words and numbers. Other keys (leave out what the note does not say): %s. "
+              "CUST_NAME: the customer's name as written (with a title like พ่อ / แม่ / นาย if written). MOBILE_NO: Thai mobile "
+              "as 0XX-XXX-XXXX. RICE_VARIETY: HM jasmine (หอมมะลิ / มะลิ), WH white (ข้าวขาว / ข้าวเจ้า), GL glutinous "
+              "(ข้าวเหนียว). REGIST_PADDY (ข้าวเปลือก), BRAN_ORDER (รำ to take home), BROKE_ORDER (ปลายข้าว to take home): "
+              "kilograms as a number; if a sum is written (28x2+5) give the result. Sacks (กระสอบ) are not kilograms. "
+              "ORDER_TYPE: D delivery (ส่ง / จัดส่ง), T customer takes it (รับเอง). ADDRESS / DELIVERY_ADDRESS: as written. "
+              "DISTANCE_KM / DELIVERY_DISTANCE: km. MILL_PRIORITY: U ด่วนมาก, H สูง / ด่วน, M ปานกลาง, L ต่ำ. "
+              "Read unclear handwriting as best you can, but never invent a value that is not on the note."
+              % ", ".join(AI_FIELDS[kind]))
+    body = {"model": config["AI_MODEL"], "max_tokens": 700, "system": system,
+            "messages": [{"role": "user", "content": [
+                {"type": "image", "source": {"type": "base64", "media_type": mime, "data": base64.b64encode(data).decode("ascii")}},
+                {"type": "text", "text": "Read this note for the %s form." % ("customer registration" if kind == "customer" else "milling order")}]}]}
+    req = urllib.request.Request(config["AI_API_URL"], data=json.dumps(body).encode("utf-8"), method="POST",
+                                 headers={"content-type": "application/json", "x-api-key": config["AI_API_KEY"],
+                                          "anthropic-version": "2023-06-01"})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            reply = json.loads(resp.read().decode("utf-8"))
+        answer = "".join(p.get("text", "") for p in reply.get("content", []) if p.get("type") == "text")
+        found = json.loads(answer[answer.index("{"):answer.rindex("}") + 1])
+    except (urllib.error.URLError, TimeoutError, ValueError, KeyError) as error:
+        current_app.logger.warning("Photo AI call failed: %s", error)
+        raise ValueError("phFail")
+    if not isinstance(found, dict):
+        raise ValueError("phFail")
+    return found
+
+
+def parse_photo(data, mime, kind, user_id=""):
+    """A photo of a handwritten note -> the same answer as parse(): {"text", "fields", "customers", "by": "photo"}.
+    The photo is sent to the AI service (AOI_AI_API_KEY) and not kept here."""
+    import time
+    kind = kind if kind in KINDS else "milling"
+    engine = photo_engine()
+    if engine is None:
+        raise ValueError("phOff")
+    if not data or len(data) > PHOTO_MAX or mime not in PHOTO_TYPES:
+        raise ValueError("phBad")
+    now = time.time()
+    recent = [t for t in _photo_log.get(user_id, []) if now - t < 3600]
+    if len(recent) >= PHOTO_PER_HOUR:
+        raise ValueError("phLimit")
+    _photo_log[user_id] = recent + [now]
+    if engine == "local":                             # update 173: offline - the text, then the same rules as voice
+        from . import ocr_local
+        found = {"TEXT": ocr_local.read(data)}
+    else:
+        found = _photo_ai(data, mime, kind)
+    written = clean_text(str(found.get("TEXT") or ""), MAX_TEXT)
+    norm = normalize(written)
+    if kind == "customer":                            # the rules fill what the AI left out
+        fields, info = rules_customer(norm), {}
+    else:
+        fields, info = rules_milling(norm)
+    cleaned = _clean_ai(found, kind)
+    if kind == "milling":
+        info["name"] = cleaned.pop("CUST_NAME", None) or info.get("name")
+        info["mobile"] = cleaned.pop("MOBILE_NO", None) or info.get("mobile")
+    elif "ADDRESS" in cleaned:
+        cleaned["ADDRESS"] = clean_text(fix_address(cleaned["ADDRESS"]), 200)
+    fields.update(cleaned)
+    fields.pop("LINE_ID", None)                       # update 169: not on the form any more
+    result = {"text": written, "fields": fields, "by": "photo-" + engine, "customers": []}
+    if kind == "milling":
+        result["customers"] = [_customer_json(c) for c in match_customers(info.get("name"), info.get("mobile"))]
+        result["name"], result["mobile"] = info.get("name") or "", info.get("mobile") or ""
+    if not fields and not result["customers"] and not result.get("name"):
+        raise ValueError("phNothing")
     return result

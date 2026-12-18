@@ -7322,3 +7322,127 @@ class Update169(Base):
                                                   "MOBILE_CC": "+66"}, "/admin/customers/C261001001?edit=1")
         c = next(x for x in self.db("AOIMS_CUSTOMER") if x["CUST_CODE"] == "C261001001")
         self.assertEqual((c["ADDRESS"], c["LINE_ID"]), ("ใหม่ หมู่ 1", "arun.pp"))
+
+
+class Update170(Base):
+    """Tim's next recordings: a correct place is never changed by a typo in a customer's address; 'ศูนย์โมง 8'
+    (misheard หมู่) and hesitation sounds handled; fields 16 px on phones (no zoom)."""
+
+    def test_recordings(self):
+        from app.models import voice
+        with self.app.app_context():
+            from app.models.base import col
+            col("AOIMS_CUSTOMER").insert_one({"CUST_CODE": "CX1", "CUST_NAME": "x", "ADDRESS": "12 ต.สางะถี", "CUST_STATUS": "A"})
+            f = voice.rules_customer(voice.normalize("ชื่อลูกค้าพ่อเลื่อน คำโมง เบอร์โทรศูนย์แปดห้าเก้าแปดแปดหกเก้าเก้าหนึ่ง "
+                                                     "ที่อยู่บ้านสาวะถีหมู่แปด ระยะทางสองกิโลเมตร"))
+            self.assertEqual(f, {"CUST_NAME": "พ่อเลื่อน คำโมง", "MOBILE_NO": "085-988-6991", "ADDRESS": "บ้านสาวะถีหมู่ 8", "DISTANCE_KM": "2"})
+            f = voice.rules_customer(voice.normalize("ชื่อลูกค้าพ่อเลื่อนขโมยเบอร์โทรศูนย์แปดห้าเก้าแปดแปดหกเก้าเก้าหนึ่ง "
+                                                     "ที่อยู่บ้านสาวะศูนย์โมงแปดระยะทางสองกิโลเมตร อ่า"))
+            self.assertEqual((f["ADDRESS"], f["DISTANCE_KM"]), ("บ้านสาวะถี หมู่ 8", "2"))
+        css = open(os.path.join(os.path.dirname(__file__), "..", "app", "views", "static", "css", "app.css"), encoding="utf-8").read()
+        self.assertIn("@media (pointer: coarse)", css)
+
+
+class Update171(Base):
+    """Milling Registration by voice with the form's own words (Tim reads the labels out)."""
+
+    def test_form_words(self):
+        from app.models import voice
+        f, _ = voice.rules_milling(voice.normalize(
+            "มะลิ ข้าวเปลือกแปดสิบกิโลกรัมระดับความสำคัญสูง รับรำกลับ 5 กิโลกรัม รับปลายข้าวกลับ 2 กิโลกรัม"))
+        self.assertEqual(f, {"RICE_VARIETY": "HM", "REGIST_PADDY": "80", "MILL_PRIORITY": "H", "BRAN_ORDER": "5", "BROKE_ORDER": "2"})
+        f, info = voice.rules_milling(voice.normalize("ชื่อลูกค้า พ่อสิน วิธีรับสินค้า จัดส่ง พันธุ์ข้าว ข้าวเหนียว ข้าวเปลือก 120 กิโลกรัม "
+                                                      "ระดับความสำคัญ ปานกลาง รับรำกลับ ยี่สิบ กิโล ระยะทาง 3 กิโล"))
+        self.assertEqual(info["name"], "พ่อสิน")
+        self.assertEqual(f, {"ORDER_TYPE": "D", "RICE_VARIETY": "GL", "REGIST_PADDY": "120", "MILL_PRIORITY": "M",
+                             "BRAN_ORDER": "20", "DELIVERY_DISTANCE": "3"})
+        f, _ = voice.rules_milling(voice.normalize("วิธีรับสินค้า รับสินค้าเอง ระดับความสำคัญ ด่วนมาก"))
+        self.assertEqual((f["ORDER_TYPE"], f["MILL_PRIORITY"]), ("T", "U"))
+
+
+class Update172(Base):
+    """A photo of a handwritten note instead of voice: the AI service reads it (faked here), the form is filled."""
+
+    def _fake(self, payload):
+        reply = {"content": [{"type": "text", "text": json.dumps(payload, ensure_ascii=False)}]}
+        fake = mock.MagicMock()
+        fake.__enter__.return_value.read.return_value = json.dumps(reply).encode()
+        return fake
+
+    def test_photo(self):
+        self.login("somchai.k", "factory1")
+        self.assertNotIn("voice-photo-btn", self.text("/service/milling/new"))           # no AI key: no photo button
+        self.app.config["AI_API_KEY"] = "k"
+        page = self.text("/service/milling/new")
+        self.assertIn("voice-photo-btn", page)
+        self.assertIn('data-photo-url="/voice/photo"', page)
+        tok = self.token("/service/milling/new")
+        fake = self._fake({"TEXT": "อรุณ พงษ์ไพร มะลิ 28x2+5 กก. รำ 5 รับเอง", "CUST_NAME": "อรุณ พงษ์ไพร", "RICE_VARIETY": "HM",
+                           "REGIST_PADDY": "61", "BRAN_ORDER": 5, "ORDER_TYPE": "T", "MILL_PRIORITY": "X"})
+        with mock.patch("app.models.voice.urllib.request.urlopen", return_value=fake) as call:
+            r = self.client.post("/voice/photo", data={"csrf_token": tok, "kind": "milling",
+                                 "photo": (io.BytesIO(b"\xff\xd8jpeg"), "note.jpg", "image/jpeg")}, content_type="multipart/form-data").get_json()
+        self.assertTrue(r["ok"], r)
+        self.assertEqual(r["by"], "photo-ai")
+        self.assertEqual(r["fields"], {"RICE_VARIETY": "HM", "REGIST_PADDY": "61", "BRAN_ORDER": "5", "ORDER_TYPE": "T"})
+        self.assertEqual([c["code"] for c in r["customers"]], ["C261001001"])
+        sent = json.loads(call.call_args.args[0].data.decode())
+        self.assertEqual(sent["messages"][0]["content"][0]["type"], "image")
+        # not a picture / AI down
+        r = self.client.post("/voice/photo", data={"csrf_token": tok, "kind": "milling", "photo": (io.BytesIO(b"x"), "a.txt", "text/plain")},
+                             content_type="multipart/form-data")
+        self.assertEqual(r.status_code, 422)
+        with mock.patch("app.models.voice.urllib.request.urlopen", side_effect=urllib.error.URLError("down")):
+            r = self.client.post("/voice/photo", data={"csrf_token": tok, "kind": "milling",
+                                 "photo": (io.BytesIO(b"\xff\xd8"), "n.jpg", "image/jpeg")}, content_type="multipart/form-data")
+        self.assertEqual(r.status_code, 422)
+
+    def test_customer_photo(self):
+        self.login("admin")
+        self.app.config["AI_API_KEY"] = "k"
+        tok = self.token("/admin/customers/new")
+        fake = self._fake({"TEXT": "พ่อเลื่อน คำโมง 085-988-6991 บ้านสาวะถี ม.8 2 กม.", "CUST_NAME": "พ่อเลื่อน คำโมง",
+                           "MOBILE_NO": "0859886991", "ADDRESS": "บ้านสาวะถี ม.8", "DISTANCE_KM": "2"})
+        with mock.patch("app.models.voice.urllib.request.urlopen", return_value=fake):
+            r = self.client.post("/voice/photo", data={"csrf_token": tok, "kind": "customer",
+                                 "photo": (io.BytesIO(b"\xff\xd8"), "n.jpg", "image/jpeg")}, content_type="multipart/form-data").get_json()
+        self.assertEqual(r["fields"], {"CUST_NAME": "พ่อเลื่อน คำโมง", "MOBILE_NO": "085-988-6991", "ADDRESS": "บ้านสาวะถี ม.8",
+                                       "DISTANCE_KM": "2"})
+
+
+class Update173(Base):
+    """Photos read offline: Typhoon OCR in Ollama on the NUC (faked here), then the voice rules fill the form."""
+
+    def test_local_photo(self):
+        from app.models import ocr_local
+        reply = {"message": {"content": "# ใบสั่งสี\n**ชื่อลูกค้า** อรุณ พงษ์ไพร\n\nข้าวหอมมะลิ ข้าวเปลือก 28x2+5 กก. รับรำกลับ 5 กก. รับสินค้าเอง"}}
+        fake = mock.MagicMock()
+        fake.__enter__.return_value.read.return_value = json.dumps(reply, ensure_ascii=False).encode()
+        self.login("somchai.k", "factory1")
+        with mock.patch.object(ocr_local, "available", return_value=True):
+            page = self.text("/service/milling/new")
+            self.assertIn('data-photo-secs="40"', page)                 # no AI key, still a photo button: offline
+            tok = self.token("/service/milling/new")
+            with mock.patch("app.models.ocr_local.urllib.request.urlopen", return_value=fake) as call:
+                r = self.client.post("/voice/photo", data={"csrf_token": tok, "kind": "milling",
+                                     "photo": (io.BytesIO(b"\xff\xd8"), "n.jpg", "image/jpeg")}, content_type="multipart/form-data").get_json()
+        self.assertTrue(r["ok"], r)
+        self.assertEqual(r["by"], "photo-local")
+        self.assertEqual(r["fields"], {"RICE_VARIETY": "HM", "REGIST_PADDY": "61", "BRAN_ORDER": "5", "ORDER_TYPE": "T"})
+        self.assertEqual([c["code"] for c in r["customers"]], ["C261001001"])
+        self.assertIn("/api/chat", call.call_args.args[0].full_url)
+        self.assertNotIn("#", r["text"])
+
+    def test_engine_choice(self):
+        from app.models import ocr_local, voice
+        with self.app.app_context():
+            with mock.patch.object(ocr_local, "available", return_value=False):
+                self.assertIsNone(voice.photo_engine())
+                self.app.config["AI_API_KEY"] = "k"
+                self.assertEqual(voice.photo_engine(), "ai")
+            with mock.patch.object(ocr_local, "available", return_value=True):
+                self.assertEqual(voice.photo_engine(), "local")
+                with mock.patch.dict(os.environ, {"AOI_PHOTO_ENGINE": "ai"}):
+                    self.assertEqual(voice.photo_engine(), "ai")
+        with mock.patch.dict(os.environ, {"AOI_PHOTO_LOCAL": "0"}):
+            self.assertFalse(ocr_local.available())

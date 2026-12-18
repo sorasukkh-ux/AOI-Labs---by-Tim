@@ -340,6 +340,46 @@ are kept in `AOITS_SYSLOG` (14 days), the checks in `AOITS_HEALTH` (7 days).
 customer's LINE when "Also send to the customer's LINE" is ticked (shown for customers linked to LINE); "Send to LINE
 only" sends without printing. The same public https address is needed as for the queue QR (update 47).
 
+## Photos read offline on the NUC (update 173, DB 1.86)
+
+Tim needs the photo option without internet. Photos are now read on the NUC by **Typhoon OCR** (SCB 10X, open model for
+Thai / English documents incl. handwritten notes, Apache-2.0) running in **Ollama** (`app/models/ocr_local.py`). The
+text then goes through the same rules as voice (the form words, numbers, sums, customer matching).
+
+- `bash start.sh install-service` installs Ollama and downloads `scb10x/typhoon-ocr1.5-3b` once (about 2-3 GB). After that
+  no internet is needed. A photo takes roughly 20-60 s on the NUC's CPU (the progress bar shows it).
+- Engine: local when Ollama has the model, else the AI service (AI key + internet). `AOI_PHOTO_ENGINE=ai` prefers the AI
+  service (reads messy handwriting better); `AOI_PHOTO_LOCAL=0` turns the local reader off; `AOI_OCR_MODEL` picks the model.
+- Neat writing with the form words ("ชื่อลูกค้า … ข้าวเปลือก 80 กก. รับรำกลับ 5") reads best; messy handwriting may need
+  correcting in the text box.
+
+## Photo of a note instead of voice (update 172, DB 1.86)
+
+Next to **🎤 พูดเพื่อกรอกข้อมูล** on Customer Registration and Milling Registration there is **📷 ถ่ายรูปใบจด**: take a photo
+of a handwritten note (or pick one), the AI service reads it (Claude vision, the key `AOI_AI_API_KEY` in `.env`) and the
+fields are filled and turned green, the same way as voice; the note's text shows in the box and can be corrected.
+
+- The button shows only when `AOI_AI_API_KEY` is set. The phone shrinks the photo to 1600 px JPEG before sending.
+- The photo goes to the AI service (Anthropic) and is not kept on the server. Up to 60 photos per user per hour.
+- `POST /voice/photo` (multipart `photo`, `kind`) -> `voice.parse_photo`: the AI returns the note's text and the fields;
+  the rules fill gaps; the customer is matched by phone / name like voice.
+
+## Voice: the form's own words (update 171, DB 1.86)
+
+Tim read the labels out ("ข้าวเปลือกแปดสิบกิโลกรัม ระดับความสำคัญสูง รับรำกลับ 5 กิโลกรัม รับปลายข้าวกลับ 2 กิโลกรัม") and the
+bran, broken rice and priority stayed empty. Now the words of the Milling Registration form work, in any order:
+รับรำกลับ / รับปลายข้าวกลับ (with กลับ), ระดับความสำคัญ ด่วนมาก / สูง / ปานกลาง / ต่ำ, วิธีรับสินค้า รับสินค้าเอง / จัดส่ง,
+พันธุ์ข้าว; the customer name stops at these words.
+
+## Voice and phone fixes (update 170, DB 1.86)
+
+- Tapping a field on iPhone no longer zooms the page: on phones / tablets every field uses 16 px text (Safari zooms
+  into anything smaller).
+- A place heard right is never changed: the correction list now uses only words found in at least two customers'
+  addresses (a one-off typo "สางะถี" had turned a correct "บ้านสาวะถี" into "บ้าสางะถี"), and a place found exactly in
+  the text is protected.
+- "ศูนย์โมง 8" (Whisper's mishearing of หมู่ 8) becomes "หมู่ 8"; hesitation sounds (อ่า, เอ่อ, อืม) are dropped.
+
 ## Customer screens apart (update 169, DB 1.86)
 
 Tim: no scrolling past the customer list to register someone, and no LINE ID fields.

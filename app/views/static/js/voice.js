@@ -115,8 +115,9 @@
     try { var r = parseFloat(window.localStorage.getItem(RATE_KEY)); if (r > 0.05 && r < 10) return r; } catch (e) { /* no storage */ }
     return 0.6;
   }
-  function barStart(speechSec) {
-    var started = Date.now(), estimate = 1.5 + speechSec * sttRate();
+  function barStart(speechSec, fixedEstimate, label) {
+    var started = Date.now(), estimate = fixedEstimate || (1.5 + speechSec * sttRate());
+    label = label || text.converting;
     bar.value = 0; bar.hidden = false;
     clearInterval(barTimer);
     barTimer = setInterval(function () {
@@ -124,11 +125,11 @@
       // straight up to 90 % at the estimate, then creeping towards 99 % if it takes longer
       var pct = t <= estimate ? 90 * t / estimate : 90 + 9 * (1 - Math.exp(-(t - estimate) / estimate));
       bar.value = Math.round(pct);
-      setStatus(text.converting + " " + Math.round(pct) + "%");
+      setStatus(label + " " + Math.round(pct) + "%");
     }, 150);
     return function done(ok) {
       clearInterval(barTimer);
-      if (ok && speechSec > 0.5) {
+      if (ok && !fixedEstimate && speechSec > 0.5) {
         var took = (Date.now() - started) / 1000, rate = Math.max(0.05, (took - 1.5) / speechSec);
         try { window.localStorage.setItem(RATE_KEY, String((sttRate() + rate) / 2)); } catch (e) { /* no storage */ }
       }
@@ -226,4 +227,51 @@
       .catch(function () { fillBtn.disabled = false; setStatus(""); showError(text.server); });
   }
   fillBtn.addEventListener("click", runFill);
+
+  // ----- update 172: a photo of a handwritten note, read by the AI service on the server -----
+  var photoBtn = q(".voice-photo-btn"), photoInput = q(".voice-photo-input"), photoUrl = box.getAttribute("data-photo-url");
+  function shrink(file) {
+    // a phone photo is several MB: send it at most 1600 px wide/high as JPEG (enough to read handwriting)
+    return new Promise(function (resolve) {
+      var img = new Image(), url = URL.createObjectURL(file);
+      img.onload = function () {
+        var scale = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+        var canvas = document.createElement("canvas");
+        canvas.width = Math.round(img.naturalWidth * scale); canvas.height = Math.round(img.naturalHeight * scale);
+        canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+        URL.revokeObjectURL(url);
+        canvas.toBlob(function (blob) { resolve(blob || file); }, "image/jpeg", 0.85);
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); resolve(file); };
+      img.src = url;
+    });
+  }
+  if (photoBtn && photoInput && photoUrl) {
+    photoBtn.addEventListener("click", function () { photoInput.value = ""; photoInput.click(); });
+    photoInput.addEventListener("change", function () {
+      var file = photoInput.files && photoInput.files[0];
+      if (!file) return;
+      panel.hidden = false; showError("");
+      if (listening) { if (canRecord) recordStop(); else stop(); }
+      shrink(file).then(function (blob) {
+        var data = new FormData();
+        data.set("photo", blob, "note.jpg"); data.set("kind", kind); data.set("csrf_token", box.getAttribute("data-csrf"));
+        photoBtn.disabled = true; mic.disabled = true; fillBtn.disabled = true;
+        var barDone = barStart(0, Number(box.getAttribute("data-photo-secs")) || 8, text.reading);
+        return fetch(photoUrl, { method: "POST", body: data, credentials: "same-origin",
+          headers: { "Accept": "application/json", "X-CSRF-Token": box.getAttribute("data-csrf") } })
+          .then(function (r) { return r.json(); })
+          .then(function (res) {
+            barDone(res.ok);
+            photoBtn.disabled = false; mic.disabled = false; fillBtn.disabled = false;
+            if (!res.ok) { setStatus(""); showError(res.error || text.server); return; }
+            area.value = res.text || area.value;
+            fill(res);                                  // the AI's own reading of the note fills the fields
+          });
+      }).catch(function () {
+        photoBtn.disabled = false; mic.disabled = false; fillBtn.disabled = false;
+        bar.hidden = true; setStatus(""); showError(text.server);
+      });
+    });
+  }
 })();
