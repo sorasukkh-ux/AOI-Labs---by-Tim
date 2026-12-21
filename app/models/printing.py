@@ -27,7 +27,7 @@ from .counter import Counter
 from ..timeutil import now_utc, to_local
 
 PRINTERS, JOBS = "AOIMS_PRINTER", "AOITS_PRINTJOB"
-DOCS = ("label", "card", "receipt", "grade", "test", "loc", "payslip")      # update 176: payslip      # update 156: loc = storage location QR labels
+DOCS = ("label", "card", "receipt", "grade", "test", "loc", "payslip", "empcard")   # 176: payslip, 184: employee card      # update 156: loc = storage location QR labels
 KINDS, CONNS, LANGUAGES = ("receipt", "label"), ("USB", "TCP"), ("ESCPOS",)
 QUEUED, PRINTED, FAILED = "Q", "P", "F"
 ATTEMPTS, RETRY_SECONDS, FRESH_MINUTES = 3, 10, 10
@@ -333,6 +333,24 @@ def render(doc, ref, width_px=576):
         s.text(to_local(now_utc()).strftime("%d/%m/%Y %H:%M"), 22)
         s.qr("AOI-TEST", 240)
         return s.image(), "TEST"
+    if doc == "empcard":                                  # update 184: the worker's card (QR AOI-EMP-<id>)
+        from . import hr
+        e = hr.employee(ref)
+        if not e:
+            raise ValidationError("hrErrEmp")
+        _head(s, cfg, t("hrCardTitle"))
+        s.text(e.get("EMP_NAME") or e["EMP_ID"], 34, True, "center")
+        if e.get("NICK_NAME"):
+            s.text("(%s)" % e["NICK_NAME"], 26, align="center", gap=0)
+        if e.get("JOB_TITLE"):
+            s.text(e["JOB_TITLE"], 24, align="center")
+        s.text(e["EMP_ID"], 28, True, "center")
+        s.qr(hr.CARD_QR_PREFIX + e["EMP_ID"], 300)
+        if e.get("START_DATE"):
+            s.text(t("hrCardSince", date="%s/%s/%s" % (e["START_DATE"][8:10], e["START_DATE"][5:7], e["START_DATE"][:4])), 22, align="center")
+        if e.get("MOBILE_NO"):
+            s.text(e["MOBILE_NO"], 22, align="center")
+        return s.image(), e["EMP_ID"]
     if doc == "payslip":                                  # update 176: the worker's pay for two weeks
         from . import hr
         p = hr.payslip(ref)
@@ -533,7 +551,8 @@ def can_print(doc):
     from ..security import can
     return {"label": can("SV_SERVICE") or can("SV_MILLSTATUS"), "card": can("AD_CUSTOMER"),
             "receipt": can("SV_SERVICE") or can("SV_BSSTATUS"), "grade": can("SV_BSSTATUS"),
-            "test": can("AD_PRINTER", "edit"), "loc": can("IV_LIST"), "payslip": can("HR_PAY")}.get(doc, False)
+            "test": can("AD_PRINTER", "edit"), "loc": can("IV_LIST"), "payslip": can("HR_PAY"),
+            "empcard": can("HR_EMP")}.get(doc, False)
 
 
 def submit(branch_id, doc, ref, user_id, printer_id=None, copies=1, reprint_of=None, reason=None):

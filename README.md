@@ -340,6 +340,15 @@ are kept in `AOITS_SYSLOG` (14 days), the checks in `AOITS_HEALTH` (7 days).
 customer's LINE when "Also send to the customer's LINE" is ticked (shown for customers linked to LINE); "Send to LINE
 only" sends without printing. The same public https address is needed as for the queue QR (update 47).
 
+## Employee card + pay period confirmed only after it ends (update 184, DB 1.89)
+
+**Employee card:** HR > Employees > open a worker > **พิมพ์บัตรพนักงาน** prints an 80 mm card on the receipt printer
+(name, nickname, job, ID, QR `AOI-EMP-<id>`, start date, mobile). Laminate it.
+
+Tim found 22/12 locked on Daily Attendance: the 16-31 Dec period had been confirmed (a test) before its days were
+worked, and a confirmed period locks its attendance. Now **ยืนยันจ่ายงวดนี้** works only from the period's last day
+(the payroll page says from when), and the lock note on Daily Attendance links to the period to undo it.
+
 ## Payslip by e-mail (update 183, DB 1.89)
 
 - Employees have an optional **อีเมล (E-mail)** field.

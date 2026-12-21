@@ -47,7 +47,9 @@
 </div>
 {% if r.rows %}<p class="cap-note tight">{{ t('hrEmployerSso', n=r.total.SSO_EMPLOYER|num) }}</p>{% endif %}
 
-{% if not r.confirmed and r.rows and can_confirm %}
+{% if not r.confirmed and r.rows and can_confirm and not ended %}
+<p class="notice warn mt14">{{ t('hrNotEndedNote', date=r.to.strftime('%d/%m/%Y')) }}</p>
+{% elif not r.confirmed and r.rows and can_confirm %}
 <form method="post" class="mt14"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="confirm"><input type="hidden" name="period" value="{{ pid }}">
   <button class="action primary full" type="submit" id="hr-confirm" data-confirm="{{ t('hrConfirmAsk') }}">&#9989; {{ t('hrConfirm') }}</button></form>
 {% elif r.confirmed %}

@@ -28,6 +28,7 @@ DOC = "AOIMS_EMPDOC"                                 # update 182: photos of the
 DOC_TYPES = ("ID", "PP", "WP")                       # Thai ID card, passport, work permit
 DOC_KEYS = {"ID": "hrDocID", "PP": "hrDocPP", "WP": "hrDocWP"}
 DOC_MAX_PER_EMP, DOC_MAX_BYTES = 6, 8 * 1024 * 1024
+CARD_QR_PREFIX = "AOI-EMP-"                          # update 184: the QR on the employee card
 ACTIVE, RESIGNED = "A", "R"
 STATUSES = ("P", "H", "W", "S", "K", "A")
 STATUS_KEYS = {"P": "hrStP", "H": "hrStH", "W": "hrStW", "S": "hrStS", "K": "hrStK", "A": "hrStA"}
@@ -358,6 +359,8 @@ def confirm(branch_id, pid, ope_user):
     result = compute(branch_id, pid)
     if result["confirmed"]:
         raise ValidationError("hrErrConfirmed")
+    if today_local() < result["to"]:                  # update 184: a period is paid after its last day, not before
+        raise ValidationError("hrErrNotEnded", date=result["to"].strftime("%d/%m/%Y"))
     if not result["rows"]:
         raise ValidationError("hrErrNothing")
     stamp = now_utc()

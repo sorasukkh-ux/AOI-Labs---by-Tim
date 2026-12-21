@@ -7558,6 +7558,9 @@ class Update176(Base):
         self.assertEqual(r2["rows"][0]["SSO"], 645)                        # 20% of 15 x 400 = 1200, capped at 875 - 230
         # undo the first half is refused once the second is confirmed
         self.post("/hr/payroll?period=2026-12-2", {"action": "confirm", "period": "2026-12-2"}, "/hr/payroll")
+        self.assertEqual([x for x in self.db("AOITS_PAYROLL") if x["PERIOD"] == "2026-12-2"], [])      # update 184: not ended yet
+        with mock.patch("app.models.hr.today_local", return_value=__import__("datetime").date(2027, 1, 1)):
+            self.post("/hr/payroll?period=2026-12-2", {"action": "confirm", "period": "2026-12-2"}, "/hr/payroll")
         self.post("/hr/payroll?period=2026-12-1", {"action": "unconfirm", "period": "2026-12-1"}, "/hr/payroll")
         self.assertEqual(len([x for x in self.db("AOITS_PAYROLL") if x["PERIOD"] == "2026-12-1"]), 2)
 
@@ -7842,3 +7845,23 @@ class Update183(Base):
             self.assertIsNotNone(self.db("AOITS_PAYROLL")[0]["EMAIL_SENT"])
             self.post("/hr/payslip/ALL/line", {"period": "2026-12-1"}, "/hr/payroll")       # everyone: e-mail too
             self.assertEqual(server.send_message.call_count, 2)
+
+
+class Update184(Base):
+    """Employee card on the receipt printer; a pay period is confirmed only after it ends."""
+
+    def test_card_and_period(self):
+        from app.models import printing
+        self.login("admin", "factory1")
+        self.post("/hr/employees/new", {"EMP_NAME": "ทดสอบ คำหวาน", "NICK_NAME": "หอม", "JOB_TITLE": "แบกกระสอบ", "START_DATE": "2026-12-01",
+                                        "PROBATION_DAYS": "90", "DAY_RATE": "400"}, "/hr/employees/new")
+        self.assertIn('data-doc="empcard"', self.text("/hr/employees/E0001"))
+        with self.app.test_request_context():
+            img, label = printing.render("empcard", "E0001")
+        self.assertEqual(label, "E0001")
+        self.assertGreater(img.size[1], 400)
+        with mock.patch("app.models.hr.today_local", return_value=__import__("datetime").date(2026, 12, 20)):
+            self.post("/hr/attendance", {"date": "2026-12-17", "ST_E0001": "P"}, "/hr/attendance")
+            self.assertIn("hrNotEndedNote" if False else "ยังไม่จบ", self.text("/hr/payroll?period=2026-12-2"))
+            self.post("/hr/payroll?period=2026-12-2", {"action": "confirm", "period": "2026-12-2"}, "/hr/payroll")
+        self.assertEqual(self.db("AOITS_PAYROLL"), [])

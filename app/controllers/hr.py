@@ -192,7 +192,7 @@ def attendance():
                 rows.append(e)
     return render_template("hr/attendance.html", day=day, prev=(day - timedelta(days=1)).isoformat(),
                            next=(day + timedelta(days=1)).isoformat(), rows=rows, marks=marks, statuses=hr.STATUSES,
-                           status_keys=hr.STATUS_KEYS, locked=hr.is_locked(branch, day),
+                           status_keys=hr.STATUS_KEYS, locked=hr.is_locked(branch, day), period=hr.period_of(day),
                            editable=can(ATT, "create") or can(ATT, "edit"), today=today_local().isoformat())
 
 
@@ -234,7 +234,7 @@ def payroll():
     from ..models.printing import default_for
     return render_template("hr/payroll.html", r=result, pid=pid, prev=hr.period_step(pid, -1), next=hr.period_step(pid, 1),
                            advances=hr.open_advances(branch), names=names, workers=hr.employees(branch),
-                           cfg=hr.settings(branch), today=today_local().isoformat(),
+                           cfg=hr.settings(branch), today=today_local().isoformat(), ended=today_local() >= result["to"],
                            has_printer=bool(default_for(branch, "receipt")),
                            can_confirm=can(PAY, "approve"), can_unconfirm=can(PAY, "delete"),
                            can_advance=can(PAY, "create"), can_settings=can(PAY, "edit"))

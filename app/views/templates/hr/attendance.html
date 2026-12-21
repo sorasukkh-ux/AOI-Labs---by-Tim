@@ -9,7 +9,7 @@
   <form method="get" class="hr-day-pick"><input type="date" name="date" value="{{ day.isoformat() }}" aria-label="{{ t('hrDate') }}" data-autosubmit></form>
   <a class="action small" href="{{ url_for('hr.attendance', date=next) }}" aria-label="{{ t('hrNextDay') }}">&rarr;</a>
 </div>
-{% if locked %}<p class="notice warn">{{ t('hrLockedNote') }}</p>{% endif %}
+{% if locked %}<p class="notice warn">{{ t('hrLockedNote') }} <a href="{{ url_for('hr.payroll', period=period) }}">{{ t('hrOpenPeriod') }}</a></p>{% endif %}
 {% if rows %}
 <form method="post" id="hr-attend-form">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="date" value="{{ day.isoformat() }}">

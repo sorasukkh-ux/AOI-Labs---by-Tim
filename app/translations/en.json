@@ -3170,5 +3170,12 @@
  "mlOff": "E-mail sending is not set up (AOI_SMTP_... in .env)",
  "mlBadTo": "Invalid recipient e-mail",
  "mlLogin": "Can't sign in to the mail account (check AOI_SMTP_USER / app password)",
- "mlFail": "E-mail could not be sent (needs internet)"
+ "mlFail": "E-mail could not be sent (needs internet)",
+ "hrErrNotEnded": "A period can be confirmed from its last day ({date})",
+ "hrNotEndedNote": "This period has not ended: it can be confirmed from {date} (its last day)",
+ "hrOpenPeriod": "Open this period",
+ "hrCardTitle": "Employee card",
+ "hrCardPrint": "Print employee card",
+ "hrCardSince": "Since {date}",
+ "hrCardNote": "Printed on 80 mm paper (receipt printer): name, nickname, job, ID and the worker's QR. Laminate it to keep it."
 }
