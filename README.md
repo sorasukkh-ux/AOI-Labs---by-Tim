@@ -340,6 +340,14 @@ are kept in `AOITS_SYSLOG` (14 days), the checks in `AOITS_HEALTH` (7 days).
 customer's LINE when "Also send to the customer's LINE" is ticked (shown for customers linked to LINE); "Send to LINE
 only" sends without printing. The same public https address is needed as for the queue QR (update 47).
 
+## Employee card by LINE (update 185, DB 1.89)
+
+Worker page > **ส่งบัตรพนักงานทาง LINE** (shown once the worker's LINE is linked) sends the card picture (same as the
+80 mm print). LINE fetches the picture from `https://<public>/line/empcard/<id>.png?t=<token>`, so the server needs a
+public https address: set `AOI_PUBLIC_URL=https://<your>.ngrok-free.app` in `.env`. The LINE webhook must use the same
+address (`https://<your>.ngrok-free.app/line/webhook`), "Use webhook" on and auto-response off - otherwise LINK
+messages get only the OA's automatic answer and the worker is never linked.
+
 ## Employee card + pay period confirmed only after it ends (update 184, DB 1.89)
 
 **Employee card:** HR > Employees > open a worker > **พิมพ์บัตรพนักงาน** prints an 80 mm card on the receipt printer

@@ -83,6 +83,10 @@
   <p class="card-title">&#129706; {{ t('hrCardTitle') }}</p>
   <p class="cap-note tight">{{ t('hrCardNote') }}</p>
   <button class="action primary mt6" type="button" data-print data-doc="empcard" data-ref="{{ emp.EMP_ID }}" id="hr-card-print">&#128424; {{ t('hrCardPrint') }}</button>
+  {% if emp.LINE_USER_ID %}
+  <form method="post" class="mt6" action="{{ url_for('hr.employee_card_line', emp_id=emp.EMP_ID) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="PUBLIC_BASE" value="" data-public-base>
+    <button class="action" type="submit" id="hr-card-line">&#128172; {{ t('hrCardLine') }}</button></form>
+  {% else %}<p class="cap-note tight mt6">{{ t('hrCardLineNeedLink') }}</p>{% endif %}
 </div>
 {# update 182: the worker's LINE, for the payslips #}
 <div class="card mt14" id="hr-line">

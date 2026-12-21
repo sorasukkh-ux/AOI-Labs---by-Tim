@@ -534,6 +534,38 @@ def send_payslip_line(pay_id, browser_origin=None):
     return "hrSlipLineSent" if problem is None else notify.reason_key(problem)
 
 
+# ---------- update 185: the employee card to the worker's LINE ----------
+def card_token(emp_id):
+    import hashlib
+    import hmac
+    from flask import current_app
+    key = (current_app.config.get("SECRET_KEY") or "aoi").encode("utf-8")
+    return hmac.new(key, ("empcard:" + emp_id).encode("utf-8"), hashlib.sha256).hexdigest()[:24]
+
+
+def send_card_line(emp_id, browser_origin=None):
+    """The employee card picture (same as the 80 mm print) to the worker's LINE. LINE fetches the picture from the
+    public https address (AOI_PUBLIC_URL, e.g. the ngrok address). Returns a text key."""
+    from flask import url_for
+    from . import notify
+    from ..i18n import t_in
+    emp = employee(emp_id)
+    if not emp:
+        return "hrErrEmp"
+    user_id = (emp.get("LINE_USER_ID") or "").strip()
+    if not notify.configured():
+        return "lnNotConfigured"
+    if not notify.USER_ID.match(user_id):
+        return "hrLineNotLinked"
+    base = notify.public_base(browser_origin)
+    if not base:
+        return "hrCardNoPublic"
+    url = base + url_for("line_api.employee_card", emp_id=emp_id, t=card_token(emp_id))
+    text = t_in("th", "hrCardLineText").replace("{name}", emp.get("EMP_NAME") or emp_id).replace("{id}", emp_id)
+    problem = notify._push(user_id, text, image_url=url)
+    return "hrCardLineSent" if problem is None else notify.reason_key(problem)
+
+
 # ---------- update 183: payslip by e-mail ----------
 def send_payslip_email(pay_id):
     """The payslip to the worker's e-mail: the slip picture (like the 80 mm print) attached and a short table. Text key."""

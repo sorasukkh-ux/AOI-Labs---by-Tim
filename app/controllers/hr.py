@@ -94,6 +94,21 @@ def employee_line_unlink(emp_id):
     return redirect(url_for("hr.employee_view", emp_id=emp_id))
 
 
+@bp.route("/employees/<emp_id>/card-line", methods=["POST"])
+@require(EMP)
+def employee_card_line(emp_id):
+    """update 185: the employee card picture to the worker's LINE."""
+    emp = hr.employee(emp_id)
+    if not emp or emp.get("BRANCH_ID") not in (None, operating_branch()):
+        abort(404)
+    key = hr.send_card_line(emp_id, request.form.get("PUBLIC_BASE"))
+    if key == "hrCardLineSent":
+        flash_ok(key)
+    else:
+        flash_error(ValidationError(key))
+    return redirect(url_for("hr.employee_view", emp_id=emp_id))
+
+
 @bp.route("/payslip/<pay_id>/line", methods=["POST"])
 @require(PAY)
 def payslip_line(pay_id):

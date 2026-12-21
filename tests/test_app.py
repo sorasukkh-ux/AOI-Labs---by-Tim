@@ -7865,3 +7865,27 @@ class Update184(Base):
             self.assertIn("hrNotEndedNote" if False else "ยังไม่จบ", self.text("/hr/payroll?period=2026-12-2"))
             self.post("/hr/payroll?period=2026-12-2", {"action": "confirm", "period": "2026-12-2"}, "/hr/payroll")
         self.assertEqual(self.db("AOITS_PAYROLL"), [])
+
+
+class Update185(Base):
+    """Employee card picture to the worker's LINE."""
+
+    def test_card_line(self):
+        from app.models import hr, notify
+        self.login("admin", "factory1")
+        self.post("/hr/employees/new", {"EMP_NAME": "ทดสอบ คำหวาน", "START_DATE": "2026-12-01", "PROBATION_DAYS": "90", "DAY_RATE": "400"},
+                  "/hr/employees/new")
+        self.assertIn("hrCardLineNeedLink" if False else "หลังพนักงานเชื่อม LINE", self.text("/hr/employees/E0001"))
+        with self.app.app_context():
+            hr.col(hr.EMP).update_one({"EMP_ID": "E0001"}, {"$set": {"LINE_USER_ID": "U" + "a" * 32}})
+        self.assertIn('id="hr-card-line"', self.text("/hr/employees/E0001"))
+        with mock.patch.dict(os.environ, {"AOI_LINE_CHANNEL_TOKEN": "tok", "AOI_PUBLIC_URL": ""}):
+            self.post("/hr/employees/E0001/card-line", {"PUBLIC_BASE": "http://x"}, "/hr/employees/E0001")
+            with mock.patch("app.models.notify._push", return_value=None) as push:
+                self.post("/hr/employees/E0001/card-line", {"PUBLIC_BASE": "https://blue-cat.ngrok-free.app"}, "/hr/employees/E0001")
+        url = push.call_args.kwargs["image_url"]
+        self.assertTrue(url.startswith("https://blue-cat.ngrok-free.app/line/empcard/E0001.png?t="))
+        self.client.get("/logout")
+        r = self.client.get(url.split("ngrok-free.app")[1])
+        self.assertEqual((r.status_code, r.mimetype), (200, "image/png"))
+        self.assertEqual(self.client.get("/line/empcard/E0001.png?t=bad").status_code, 404)

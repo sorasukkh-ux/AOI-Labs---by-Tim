@@ -3177,5 +3177,10 @@
  "hrCardTitle": "Employee card",
  "hrCardPrint": "Print employee card",
  "hrCardSince": "Since {date}",
- "hrCardNote": "Printed on 80 mm paper (receipt printer): name, nickname, job, ID and the worker's QR. Laminate it to keep it."
+ "hrCardNote": "Printed on 80 mm paper (receipt printer): name, nickname, job, ID and the worker's QR. Laminate it to keep it.",
+ "hrCardLine": "Send employee card by LINE",
+ "hrCardLineSent": "Employee card sent by LINE",
+ "hrCardLineText": "Employee card {name}, ID {id} (show it when you start work)",
+ "hrCardLineNeedLink": "The card can go by LINE once the worker has linked LINE (see below)",
+ "hrCardNoPublic": "Cannot send a picture by LINE: no public https address (set AOI_PUBLIC_URL in .env, e.g. the ngrok address)"
 }
