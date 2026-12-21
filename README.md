@@ -340,6 +340,36 @@ are kept in `AOITS_SYSLOG` (14 days), the checks in `AOITS_HEALTH` (7 days).
 customer's LINE when "Also send to the customer's LINE" is ticked (shown for customers linked to LINE); "Send to LINE
 only" sends without printing. The same public https address is needed as for the queue QR (update 47).
 
+## Payslip by e-mail (update 183, DB 1.89)
+
+- Employees have an optional **อีเมล (E-mail)** field.
+- Payslips go by e-mail too: **📧 อีเมล** on the payroll card and the payslip page; **ส่งสลิปให้ทุกคน** sends by LINE
+  and / or e-mail to every worker who has them. The e-mail has the slip as a table and the 80 mm slip picture attached.
+- Mail settings in `.env`: `AOI_SMTP_HOST` / `AOI_SMTP_PORT` / `AOI_SMTP_USER` / `AOI_SMTP_PASSWORD` (Gmail: smtp.gmail.com,
+  587, the account and an App password). `app/models/mailer.py`. AOITS_PAYROLL EMAIL_SENT / EMAIL_ERROR.
+
+## Employee ID documents (update 182, DB 1.88)
+
+Employees now keep the **photo of the Thai ID card / passport / work permit** (AOIMS_EMPDOC, JPEG 1600 px, up to 6 per
+worker, shown only to users with the Employees menu) and the fields **name in English, document type / number / expiry,
+nationality, birthday, current address**. Choosing the photo on the employee form reads it online at once (Gemini /
+ChatGPT / Claude - never the NUC): name, number, birthday (Buddhist year converted), expiry and address are filled in
+green; check them (an ID card gives the registered address - change it to the current one) and Save. If it cannot be
+read, the reason is shown and the fields are typed by hand. `POST /hr/doc/read`, `/hr/doc/<id>.jpg`, `hr_doc.js`.
+- **Payslip by LINE** (as well as the 80 mm print): the worker scans the LINE QR on the employee page (LINK E0001-…,
+  same as customers) once; then Payroll / Payslip has **💬 LINE** per worker and **send to everyone** for a confirmed
+  period - the slip goes as a card like the receipt (wage, OT, social security, advance, net).
+
+## Online readers only, with the reason (update 181, DB 1.87)
+
+Tim: no voice / photo reading by the NUC; when Gemini cannot be used, type it in by hand - and say why.
+- The NUC's own readers (Whisper, Typhoon OCR) are off unless `AOI_OFFLINE_READERS=1` in `.env`: not loaded, not
+  installed by install-service, no browser speech fallback. Voice and photos go to Gemini (or ChatGPT / Claude when
+  their keys are set).
+- When the online reader fails, the box says "ใช้ Gemini ไม่ได้: <reason> — กรุณาพิมพ์ข้อมูลเองในช่องด้านล่าง" with the
+  reason: no key in .env, wrong key, free quota used up, model not served, no internet / too slow, Google problem,
+  nothing heard / unclear photo.
+
 ## Gemini model name (update 180, DB 1.87)
 
 On the NUC every Gemini call failed: `gemini-flash-latest` and `gemini-2.5-flash` answered 404 ("no longer available to

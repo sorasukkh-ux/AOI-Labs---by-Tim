@@ -65,9 +65,20 @@ def _call(parts, system=None, json_out=False, model=None, tried=None):
                     _log("Gemini model %s not available, trying %s" % (model, nxt))
                     return _call(parts, system, json_out, nxt, tried)
         _log("Gemini call failed: HTTP %s %s" % (error.code, detail))
-        raise ValueError("gmKey" if error.code in (400, 401, 403) and "key" in detail.lower() else
-                         ("gmQuota" if error.code == 429 else "gmFail"))
-    except (urllib.error.URLError, TimeoutError, OSError, ValueError) as error:
+        # update 181: the reason is shown on the page
+        if error.code in (400, 401, 403) and ("key" in detail.lower() or error.code != 400):
+            raise ValueError("gmKey")
+        if error.code == 429:
+            raise ValueError("gmQuota")
+        if error.code == 404:
+            raise ValueError("gmModel")
+        if error.code >= 500:
+            raise ValueError("gmServer")
+        raise ValueError("gmFail")
+    except (urllib.error.URLError, TimeoutError, OSError) as error:
+        _log("Gemini call failed: %s" % error)
+        raise ValueError("gmNet")
+    except ValueError as error:
         _log("Gemini call failed: %s" % error)
         raise ValueError("gmFail")
     _working["model"] = model
@@ -75,7 +86,7 @@ def _call(parts, system=None, json_out=False, model=None, tried=None):
         return "".join(p.get("text", "") for p in reply["candidates"][0]["content"]["parts"]).strip()
     except (KeyError, IndexError, TypeError):
         _log("Gemini gave no text: %s" % str(reply)[:300])
-        raise ValueError("gmFail")
+        raise ValueError("gmEmpty")
 
 
 def transcribe(data, filename="voice.webm", lang="th", prompt=None):

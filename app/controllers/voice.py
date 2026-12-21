@@ -43,7 +43,7 @@ def speech_to_text():
     if not data or len(data) > stt.MAX_BYTES:
         return jsonify({"ok": False, "error": t("vcSttSize")}), 422
     lang = request.form.get("lang", "th")
-    text, by, last_error = None, None, "vcSttOff"
+    text, by, last_error = None, None, "gmNoKey"
     for engine in stt_engines():                      # update 177: ChatGPT online first, Whisper on the NUC when offline
         try:
             if engine in ("openai", "gemini"):
@@ -56,8 +56,8 @@ def speech_to_text():
             break
         except ValueError as error:
             last_error = str(error)
-    if by is None:
-        return jsonify({"ok": False, "error": t(last_error), "fallback": last_error == "vcSttOff"}), 503 if last_error == "vcSttOff" else 422
+    if by is None:                                    # update 181: say why, and type it in by hand
+        return jsonify({"ok": False, "error": t("vcOnlineFail", reason=t(last_error))}), 422
     if not text:
         return jsonify({"ok": False, "error": t("vcNoSpeech")}), 422
     return jsonify({"ok": True, "text": text, "by": by})
@@ -95,6 +95,8 @@ def photo():
         result = voice.parse_photo(data, mime, kind, current_user()["USER_ID"])
     except ValueError as error:
         key = str(error)
-        return jsonify({"ok": False, "error": t(key)}), 503 if key == "phOff" else 422
+        if key == "phOff":
+            key = "gmNoKey"
+        return jsonify({"ok": False, "error": t("vcOnlineFail", reason=t(key))}), 422
     result["ok"] = True
     return jsonify(result)

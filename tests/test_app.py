@@ -7205,11 +7205,12 @@ class Update163(Base):
         from app.models import stt
         self.login("somchai.k", "factory1")
         page = self.text("/service/milling/new")
-        self.assertIn('data-stt-url=""', page)                       # faster-whisper not installed here: browser recognition
+        self.assertIn('data-stt-url="/voice/stt"', page)             # update 181: always; no reader -> it says why
         tok = self.token("/service/milling/new")
         r = self.client.post("/voice/stt", data={"csrf_token": tok, "kind": "milling", "audio": (io.BytesIO(b"x" * 100), "v.webm")},
                              content_type="multipart/form-data")
-        self.assertEqual((r.status_code, r.get_json()["fallback"]), (503, True))
+        self.assertEqual(r.status_code, 422)
+        self.assertIn("AOI_GEMINI_API_KEY", r.get_json()["error"])
 
         class Seg:
             def __init__(self, start, text):
@@ -7371,7 +7372,7 @@ class Update172(Base):
 
     def test_photo(self):
         self.login("somchai.k", "factory1")
-        self.assertNotIn("voice-photo-btn", self.text("/service/milling/new"))           # no AI key: no photo button
+        self.assertIn("voice-photo-btn", self.text("/service/milling/new"))              # update 181: always shown
         self.app.config["AI_API_KEY"] = "k"
         page = self.text("/service/milling/new")
         self.assertIn("voice-photo-btn", page)
@@ -7689,3 +7690,155 @@ class Update180(Base):
             self.assertIn("gemini-3.6-flash:", call.call_args.args[0].full_url)
         self.assertEqual(gemini_api._working["model"], "gemini-3.6-flash")
         gemini_api._working.clear()
+
+
+class Update181(Base):
+    """No offline readers unless AOI_OFFLINE_READERS=1; a failed online reader says why and asks to type."""
+
+    def test_reasons(self):
+        from app.models import stt, ocr_local, gemini_api
+        with mock.patch.dict(os.environ, {"AOI_OFFLINE_READERS": ""}):
+            self.assertFalse(stt.enabled())
+            self.assertFalse(ocr_local.enabled())
+        self.login("somchai.k", "factory1")
+        tok = self.token("/service/milling/new")
+        gemini_api._working.clear()
+        with mock.patch.dict(os.environ, {"AOI_GEMINI_API_KEY": "g", "AOI_GEMINI_MODEL": "gemini-3.5-flash-lite"}):
+            for make, word in ((lambda: urllib.error.HTTPError("u", 429, "q", {}, io.BytesIO(b"{}")), "โควตา"),
+                               (lambda: urllib.error.URLError("down"), "อินเทอร์เน็ต"),
+                               (lambda: urllib.error.HTTPError("u", 400, "k", {}, io.BytesIO(b'{"error": {"message": "API key not valid"}}')), "คีย์")):
+                with mock.patch("app.models.gemini_api.urllib.request.urlopen", side_effect=make()):
+                    r = self.client.post("/voice/stt", data={"csrf_token": tok, "kind": "milling",
+                                         "audio": (io.BytesIO(b"x" * 100), "v.m4a")}, content_type="multipart/form-data")
+                msg = r.get_json()["error"]
+                self.assertIn(word, msg)
+                self.assertIn("พิมพ์ข้อมูลเอง", msg)
+                with mock.patch("app.models.gemini_api.urllib.request.urlopen", side_effect=make()):
+                    r = self.client.post("/voice/photo", data={"csrf_token": tok, "kind": "milling",
+                                         "photo": (io.BytesIO(b"\xff\xd8"), "n.jpg", "image/jpeg")}, content_type="multipart/form-data")
+                self.assertIn(word, r.get_json()["error"])
+
+
+class Update182(Base):
+    """Employee identity document: photo kept, name / number / birthday / address read online (Gemini faked)."""
+
+    def _jpeg(self):
+        from PIL import Image
+        buf = io.BytesIO()
+        Image.new("RGB", (2400, 1500), (230, 230, 240)).save(buf, "JPEG")
+        return buf.getvalue()
+
+    def test_read_and_keep(self):
+        from app.models import gemini_api
+        gemini_api._working.clear()
+        self.login("admin", "factory1")
+        page = self.text("/hr/employees/new")
+        self.assertIn('enctype="multipart/form-data"', page)
+        self.assertIn('name="BIRTH_DATE"', page)
+        tok = self.token("/hr/employees/new")
+        card = {"DOC_TYPE": "ID", "FULL_NAME": "นายแหมาน คำจันทร์", "NAME_EN": "Mr. Maen Khamchan", "DOC_NO": "1-4099-00123-45-6",
+                "BIRTH_DATE": "2528-09-06", "EXPIRY_DATE": "2030-09-05", "ADDRESS": "195 หมู่ 8 ต.สาวะถี อ.เมือง จ.ขอนแก่น", "NATIONALITY": "ไทย"}
+        reply = mock.MagicMock()
+        reply.__enter__.return_value.read.return_value = json.dumps(
+            {"candidates": [{"content": {"parts": [{"text": json.dumps(card, ensure_ascii=False)}]}}]}, ensure_ascii=False).encode()
+        with mock.patch.dict(os.environ, {"AOI_GEMINI_API_KEY": "g", "AOI_GEMINI_MODEL": "gemini-3.5-flash-lite"}), \
+                mock.patch("app.models.gemini_api.urllib.request.urlopen", return_value=reply) as call:
+            r = self.client.post("/hr/doc/read", data={"csrf_token": tok, "photo": (io.BytesIO(self._jpeg()), "id.jpg", "image/jpeg")},
+                                 content_type="multipart/form-data").get_json()
+        self.assertTrue(r["ok"], r)
+        self.assertEqual(r["fields"], {"EMP_NAME": "นายแหมาน คำจันทร์", "NAME_EN": "Mr. Maen Khamchan", "DOC_NO": "1409900123456",
+                                       "ADDRESS": "195 หมู่ 8 ต.สาวะถี อ.เมือง จ.ขอนแก่น", "NATIONALITY": "ไทย", "DOC_TYPE": "ID",
+                                       "BIRTH_DATE": "1985-09-06", "DOC_EXPIRY": "2030-09-05"})
+        self.assertEqual(r["by"], "gemini")
+        sent = json.loads(call.call_args.args[0].data)
+        self.assertIn("Buddhist", sent["systemInstruction"]["parts"][0]["text"])
+        # save with the photo
+        data = {"csrf_token": tok, "EMP_NAME": "นายแหมาน คำจันทร์", "START_DATE": "2026-12-21", "PROBATION_DAYS": "90", "DAY_RATE": "400",
+                "DOC_TYPE": "ID", "DOC_NO": "1409900123456", "BIRTH_DATE": "1985-09-06", "ADDRESS": "บ้านพักโรงสี", "DOC_PHOTO_TYPE": "ID",
+                "DOC_PHOTO": (io.BytesIO(self._jpeg()), "id.jpg", "image/jpeg")}
+        r = self.client.post("/hr/employees/new", data=data, content_type="multipart/form-data")
+        self.assertEqual(r.status_code, 302)
+        e = self.db("AOIMS_EMPLOYEE")[-1]
+        self.assertEqual((e["BIRTH_DATE"], e["ADDRESS"], e["DOC_NO"]), ("1985-09-06", "บ้านพักโรงสี", "1409900123456"))
+        d = self.db("AOIMS_EMPDOC")[0]
+        self.assertEqual((d["EMP_ID"], d["DOC_TYPE"], d["MIME"]), (e["EMP_ID"], "ID", "image/jpeg"))
+        from PIL import Image
+        img = self.client.get("/hr/doc/%s.jpg" % d["DOC_ID"])
+        self.assertEqual(max(Image.open(io.BytesIO(img.data)).size), 1600)                 # shrunk
+        self.assertIn("hr-docs", self.text("/hr/employees/%s" % e["EMP_ID"]))
+        self.post("/hr/doc/%s/delete" % d["DOC_ID"], {"EMP_ID": e["EMP_ID"]}, "/hr/employees/%s" % e["EMP_ID"])
+        self.assertEqual(self.db("AOIMS_EMPDOC"), [])
+        # no reader set up: the reason
+        with mock.patch.dict(os.environ, {"AOI_GEMINI_API_KEY": "", "AOI_OPENAI_API_KEY": ""}):
+            r = self.client.post("/hr/doc/read", data={"csrf_token": tok, "photo": (io.BytesIO(self._jpeg()), "id.jpg", "image/jpeg")},
+                                 content_type="multipart/form-data")
+        self.assertIn("AOI_GEMINI_API_KEY", r.get_json()["error"])
+        # operator: no access to the pictures
+        self.logout()
+        self.login("somchai.k", "factory1")
+        self.assertEqual(self.client.get("/hr/doc/ED00001.jpg").status_code, 403)
+
+
+class Update182Line(Base):
+    """Payslip to the worker's LINE: the worker links LINE with the QR (LINK E0001-xxxxxx), the slip goes as a card."""
+
+    def test_link_and_send(self):
+        from app.models import hr, line_link, notify
+        self.login("admin", "factory1")
+        self.post("/hr/employees/new", {"EMP_NAME": "สมหมาย ขยัน", "START_DATE": "2026-12-01", "PROBATION_DAYS": "90", "DAY_RATE": "400"},
+                  "/hr/employees/new")
+        with mock.patch.dict(os.environ, {"AOI_LINE_OA_ID": "@783ycdvd", "AOI_LINE_CHANNEL_TOKEN": "tok"}):
+            self.assertIn("oaMessage", self.text("/hr/employees/E0001"))
+            with self.app.app_context():
+                code = line_link.check_code("E0001")
+                with mock.patch("app.models.notify.profile", return_value={"displayName": "Mai"}):
+                    reply, result, _c = line_link.answer_text("U" + "a" * 32, "LINK E0001-%s" % code)
+                self.assertEqual(result, "linked_employee")
+                self.assertEqual(hr.employee("E0001")["LINE_USER_ID"], "U" + "a" * 32)
+                bad = line_link.answer_text("U" + "b" * 32, "LINK E0001-000000")
+                self.assertEqual(bad[1], "bad_ticket")
+            with mock.patch("app.models.hr.today_local", return_value=__import__("datetime").date(2026, 12, 20)):
+                self.post("/hr/attendance", {"date": "2026-12-02", "ST_E0001": "P"}, "/hr/attendance")
+            self.post("/hr/payroll?period=2026-12-1", {"action": "confirm", "period": "2026-12-1"}, "/hr/payroll")
+            with mock.patch("app.models.notify._push", return_value=None) as push:
+                r = self.post("/hr/payslip/PY2026121-E0001/line", {"PUBLIC_BASE": ""}, "/hr/payslip/PY2026121-E0001")
+            self.assertEqual(r.status_code, 302)
+            args, kw = push.call_args
+            self.assertEqual(args[0], "U" + "a" * 32)
+            self.assertEqual(kw["flex"]["type"], "bubble")
+            self.assertIn("400.00 THB", json.dumps(kw["flex"]))            # 1 day, no social security for this worker
+            self.assertIsNotNone(self.db("AOITS_PAYROLL")[0]["LINE_SENT"])
+            with mock.patch("app.models.notify._push", return_value=None) as push:
+                self.post("/hr/payslip/ALL/line", {"period": "2026-12-1"}, "/hr/payroll")
+            self.assertEqual(push.call_count, 1)
+
+
+class Update183(Base):
+    """Optional e-mail for the worker; the payslip goes by e-mail (picture attached), SMTP faked."""
+
+    def test_email(self):
+        self.login("admin", "factory1")
+        r = self.post("/hr/employees/new", {"EMP_NAME": "สมหมาย", "START_DATE": "2026-12-01", "PROBATION_DAYS": "90", "DAY_RATE": "400",
+                                            "EMAIL": "not-an-email"}, "/hr/employees/new")
+        self.assertEqual(self.db("AOIMS_EMPLOYEE"), [])                      # refused
+        self.post("/hr/employees/new", {"EMP_NAME": "สมหมาย", "START_DATE": "2026-12-01", "PROBATION_DAYS": "90", "DAY_RATE": "400",
+                                        "EMAIL": "Worker@Example.com"}, "/hr/employees/new")
+        self.assertEqual(self.db("AOIMS_EMPLOYEE")[0]["EMAIL"], "worker@example.com")
+        with mock.patch("app.models.hr.today_local", return_value=__import__("datetime").date(2026, 12, 20)):
+            self.post("/hr/attendance", {"date": "2026-12-02", "ST_E0001": "P"}, "/hr/attendance")
+        self.post("/hr/payroll?period=2026-12-1", {"action": "confirm", "period": "2026-12-1"}, "/hr/payroll")
+        r = self.post("/hr/payslip/PY2026121-E0001/email", {}, "/hr/payslip/PY2026121-E0001")
+        self.assertIsNone(self.db("AOITS_PAYROLL")[0].get("EMAIL_SENT"))   # not set up yet -> message
+        env = {"AOI_SMTP_HOST": "smtp.example.com", "AOI_SMTP_USER": "mill@example.com", "AOI_SMTP_PASSWORD": "x"}
+        with mock.patch.dict(os.environ, env), mock.patch("app.models.mailer.smtplib.SMTP") as smtp:
+            server = smtp.return_value
+            self.post("/hr/payslip/PY2026121-E0001/email", {}, "/hr/payslip/PY2026121-E0001")
+            msg = server.send_message.call_args.args[0]
+            self.assertEqual(msg["To"], "worker@example.com")
+            names = [part.get_filename() for part in msg.iter_attachments()]
+            self.assertEqual(names, ["payslip-E0001-2026-12-1.png"])
+            self.assertIn("400.00", msg.get_body(("plain",)).get_content())
+            server.login.assert_called_with("mill@example.com", "x")
+            self.assertIsNotNone(self.db("AOITS_PAYROLL")[0]["EMAIL_SENT"])
+            self.post("/hr/payslip/ALL/line", {"period": "2026-12-1"}, "/hr/payroll")       # everyone: e-mail too
+            self.assertEqual(server.send_message.call_count, 2)

@@ -25,7 +25,7 @@ from . import notify, phone
 from ..timeutil import now_utc
 
 LOG = "AOILOG_LINE"
-LINK_RE = re.compile(r"\bLINK\s*(ML-\d{8}-\d{4}|C\d{9})-([0-9a-f]{6})\b", re.I)
+LINK_RE = re.compile(r"\bLINK\s*(ML-\d{8}-\d{4}|C\d{9}|E\d{4,6})-([0-9a-f]{6})\b", re.I)   # update 182: E = employee
 RESEND_DAYS = 3
 
 
@@ -162,6 +162,18 @@ def answer_text(user_id, text):
     match = LINK_RE.search(text or "")
     if match:
         ord_id, code = match.group(1).upper(), match.group(2).lower()
+        if ord_id.startswith("E"):                    # update 182: an employee links LINE for the payslips
+            from . import hr
+            emp = hr.employee(ord_id)
+            if not emp or not hmac.compare_digest(code, check_code(ord_id)):
+                return _m("LN_BAD_TICKET"), "bad_ticket", None
+            values = {"LINE_USER_ID": user_id, "LINE_LINK_DATE": now_utc()}
+            info = notify.profile(user_id) or {}
+            if info.get("displayName"):
+                values["LINE_DISPLAY_NAME"] = str(info["displayName"])[:100]
+            col(hr.EMP).update_one({"EMP_ID": emp["EMP_ID"]}, {"$set": values})
+            from ..i18n import t_in
+            return t_in("th", "hrLineLinked").replace("{name}", emp.get("EMP_NAME") or ord_id), "linked_employee", None
         if ord_id.startswith("C"):                    # Customer Maintenance QR: this LINE replaces the customer's one
             customer = Customer.find(ord_id)
             if not customer or customer.get("CUST_STATUS") == "D" or not hmac.compare_digest(code, check_code(ord_id)):

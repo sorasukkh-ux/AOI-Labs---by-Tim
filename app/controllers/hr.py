@@ -2,13 +2,14 @@
 Everything works on the branch the user signed in to."""
 from datetime import timedelta
 
-from flask import Blueprint, abort, redirect, render_template, request, url_for
+from flask import Blueprint, abort, jsonify, make_response, redirect, render_template, request, url_for
 
 from ..models import hr
 from ..models.base import ValidationError
 from ..security import can, current_user, operating_branch, require
 from ..timeutil import today_local
 from .common import flash_error, flash_ok
+from ..i18n import t
 
 bp = Blueprint("hr", __name__, url_prefix="/hr")
 EMP, ATT, PAY = "HR_EMP", "HR_ATTEND", "HR_PAY"
@@ -43,9 +44,23 @@ def employee_new():
             flash_error(error)
             values = request.form
         else:
+            _save_photo(emp)
             flash_ok("hrEmpSaved", name=emp["EMP_NAME"], id=emp["EMP_ID"])
-            return redirect(url_for("hr.employee_list"))
-    return render_template("hr/employee_form.html", emp=None, values=values, editable=True)
+            return redirect(url_for("hr.employee_view", emp_id=emp["EMP_ID"]))
+    return render_template("hr/employee_form.html", emp=None, values=values, editable=True, docs=[],
+                           doc_types=hr.DOC_TYPES, doc_keys=hr.DOC_KEYS)
+
+
+def _save_photo(emp):
+    """update 182: the document photo sent with the employee form."""
+    photo = request.files.get("DOC_PHOTO")
+    data = photo.read(hr.DOC_MAX_BYTES + 1) if photo and photo.filename else b""
+    if not data:
+        return
+    try:
+        hr.add_doc(emp["EMP_ID"], operating_branch(), request.form.get("DOC_PHOTO_TYPE") or request.form.get("DOC_TYPE"), data, _user())
+    except ValidationError as error:
+        flash_error(error)
 
 
 @bp.route("/employees/<emp_id>", methods=["GET", "POST"])
@@ -61,10 +76,88 @@ def employee_view(emp_id):
             emp = hr.update_employee(emp_id, operating_branch(), request.form, _user())
         except ValidationError as error:
             flash_error(error)
-            return render_template("hr/employee_form.html", emp=emp, values=request.form, editable=True)
+            return render_template("hr/employee_form.html", emp=emp, values=request.form, editable=True,
+                                   docs=hr.docs(emp["EMP_ID"]), doc_types=hr.DOC_TYPES, doc_keys=hr.DOC_KEYS)
+        _save_photo(emp)
         flash_ok("hrEmpSaved", name=emp["EMP_NAME"], id=emp["EMP_ID"])
-        return redirect(url_for("hr.employee_list"))
-    return render_template("hr/employee_form.html", emp=emp, values=emp, editable=can(EMP, "edit"))
+        return redirect(url_for("hr.employee_view", emp_id=emp["EMP_ID"]))
+    return render_template("hr/employee_form.html", emp=emp, values=emp, editable=can(EMP, "edit"),
+                           docs=hr.docs(emp["EMP_ID"]), doc_types=hr.DOC_TYPES, doc_keys=hr.DOC_KEYS,
+                           line_qr=hr.line_ticket(emp["EMP_ID"]))
+
+
+@bp.route("/employees/<emp_id>/line-unlink", methods=["POST"])
+@require(EMP, "edit")
+def employee_line_unlink(emp_id):
+    hr.line_unlink(emp_id, operating_branch())
+    flash_ok("hrLineUnlinked")
+    return redirect(url_for("hr.employee_view", emp_id=emp_id))
+
+
+@bp.route("/payslip/<pay_id>/line", methods=["POST"])
+@require(PAY)
+def payslip_line(pay_id):
+    """update 182: the payslip to the worker's LINE (also for every worker of a period: pay_id = ALL, period=...)."""
+    branch = operating_branch()
+    if pay_id == "ALL":                               # update 183: LINE and e-mail, to whoever has them
+        rows = hr.compute(branch, request.form.get("period", "")).get("rows") if request.form.get("period") else []
+        line = mail = 0
+        for r in rows:
+            if not r.get("PAY_ID"):
+                continue
+            emp = hr.employee(r["EMP_ID"]) or {}
+            if emp.get("LINE_USER_ID") and hr.send_payslip_line(r["PAY_ID"], request.form.get("PUBLIC_BASE")) == "hrSlipLineSent":
+                line += 1
+            if emp.get("EMAIL") and hr.send_payslip_email(r["PAY_ID"]) == "hrSlipEmailSent":
+                mail += 1
+        flash_ok("hrSlipSendAll", line=line, mail=mail, total=len(rows))
+        return redirect(url_for("hr.payroll", period=request.form.get("period")))
+    slip = hr.payslip(pay_id)
+    if not slip or slip["BRANCH_ID"] != branch:
+        abort(404)
+    key = hr.send_payslip_line(pay_id, request.form.get("PUBLIC_BASE"))
+    if key == "hrSlipLineSent":
+        flash_ok(key)
+    else:
+        flash_error(ValidationError(key))
+    return redirect(request.form.get("next") == "payroll" and url_for("hr.payroll", period=slip["PERIOD"]) or url_for("hr.payslip_view", pay_id=pay_id))
+
+
+# ---------- update 182: identity documents ----------
+@bp.route("/doc/read", methods=["POST"])
+@require(EMP)
+def doc_read():
+    """The photo of an ID card / passport / work permit -> the form fields (read online). Saves nothing."""
+    if not (can(EMP, "create") or can(EMP, "edit")):
+        abort(403)
+    photo = request.files.get("photo")
+    data = photo.read(hr.DOC_MAX_BYTES + 1) if photo else b""
+    try:
+        fields, engine = hr.read_doc(data, photo.mimetype if photo else "")
+    except ValueError as error:
+        return jsonify({"ok": False, "error": t("hrDocReadFail", reason=t(str(error)))}), 422
+    return jsonify({"ok": True, "fields": fields, "by": engine})
+
+
+@bp.route("/doc/<doc_id>.jpg")
+@require(EMP)
+def doc_img(doc_id):
+    data, mime = hr.doc_image(doc_id, operating_branch())
+    if not data:
+        abort(404)
+    resp = make_response(data)
+    resp.headers["Content-Type"] = mime
+    resp.headers["Cache-Control"] = "private, no-store"
+    return resp
+
+
+@bp.route("/doc/<doc_id>/delete", methods=["POST"])
+@require(EMP, "edit")
+def doc_delete(doc_id):
+    hr.delete_doc(doc_id, operating_branch())
+    flash_ok("hrDocDeleted")
+    emp_id = request.form.get("EMP_ID") or ""
+    return redirect(url_for("hr.employee_view", emp_id=emp_id) if hr.employee(emp_id) else url_for("hr.employee_list"))
 
 
 # ---------- daily attendance ----------
@@ -154,3 +247,18 @@ def payslip_view(pay_id):
     if not slip or slip["BRANCH_ID"] != operating_branch():
         abort(404)
     return render_template("hr/payslip.html", s=slip)
+
+
+@bp.route("/payslip/<pay_id>/email", methods=["POST"])
+@require(PAY)
+def payslip_email(pay_id):
+    """update 183: the payslip to the worker's e-mail."""
+    slip = hr.payslip(pay_id)
+    if not slip or slip["BRANCH_ID"] != operating_branch():
+        abort(404)
+    key = hr.send_payslip_email(pay_id)
+    if key == "hrSlipEmailSent":
+        flash_ok(key)
+    else:
+        flash_error(ValidationError(key))
+    return redirect(request.form.get("next") == "payroll" and url_for("hr.payroll", period=slip["PERIOD"]) or url_for("hr.payslip_view", pay_id=pay_id))

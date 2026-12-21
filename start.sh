@@ -98,7 +98,8 @@ if [ "${1:-}" = "install-service" ]; then
     echo "== Installing a Thai font for printing (fonts-thai-tlwg)"; sudo apt-get install -y fonts-thai-tlwg >/dev/null 2>&1 || true
   fi
   # update 163: speech to text (Whisper) on this server for the voice forms; AOI_STT=0 in .env skips it
-  if ! grep -q '^AOI_STT=0' .env 2>/dev/null; then
+  # update 181 (Tim): the NUC's own readers only with AOI_OFFLINE_READERS=1 in .env (voice / photos are read online)
+  if grep -q '^AOI_OFFLINE_READERS=1' .env 2>/dev/null && ! grep -q '^AOI_STT=0' .env 2>/dev/null; then
     # update 167: the Thai-trained model replaces OpenAI's medium (wrong Thai most of the time)
     sed -i 's/^AOI_STT_MODEL=medium$/AOI_STT_MODEL=thai-medium/' .env 2>/dev/null || true
     STT_MODEL=$("$PY" -c "from dotenv import load_dotenv; load_dotenv('.env'); from app.models.stt import model_name; print(model_name())" 2>/dev/null || echo Thaweewat/whisper-th-medium-ct2)
@@ -114,7 +115,7 @@ if [ "${1:-}" = "install-service" ]; then
     fi
   fi
   # update 173: read photos of notes offline - Typhoon OCR in Ollama on this server; AOI_PHOTO_LOCAL=0 in .env skips it
-  if ! grep -q '^AOI_PHOTO_LOCAL=0' .env 2>/dev/null; then
+  if grep -q '^AOI_OFFLINE_READERS=1' .env 2>/dev/null && ! grep -q '^AOI_PHOTO_LOCAL=0' .env 2>/dev/null; then
     OCR_MODEL=$(grep -E '^AOI_OCR_MODEL=' .env 2>/dev/null | cut -d= -f2 || true); OCR_MODEL=${OCR_MODEL:-scb10x/typhoon-ocr1.5-3b}
     echo "== Offline photo reading (Ollama + $OCR_MODEL; the first time downloads about 2-3 GB, please wait)"
     if ! command -v ollama >/dev/null 2>&1; then

@@ -31,12 +31,12 @@
 <div class="voice-box" data-voice data-voice-kind="{{ kind }}" data-voice-form="{{ form_id }}" data-voice-url="{{ url_for('voice.parse') }}"
      data-csrf="{{ csrf_token() }}" data-lang="{{ 'en-US' if lang == 'en' else 'th-TH' }}"
      data-stt-url="{{ url_for('voice.speech_to_text') if voice_stt() else '' }}"
-     data-photo-url="{{ url_for('voice.photo') if pe else '' }}" data-photo-secs="{{ 40 if pe == 'local' else 8 }}"
+     data-photo-url="{{ url_for('voice.photo') }}" data-photo-secs="{{ 40 if pe == 'local' else 8 }}"
      data-text='{{ {"listening": t("vcListening"), "stopped": t("vcStopped"), "noMic": t("vcNoMic"), "micDenied": t("vcMicDenied"), "noSpeech": t("vcNoSpeech"), "recording": t("vcRecording"), "converting": t("vcConverting"), "reading": t("phReading"), "photoSlow": t("phSlow"), "checkOrange": t("vcCheckOrange"), "byOpenai": t("vcByOpenai"), "byGemini": t("vcByGemini"), "byAi": t("vcByAi"), "byLocal": t("vcByLocal"), "working": t("vcWorking"), "filled": t("vcFilled"), "pickCustomer": t("vcPickCustomer"), "newCustomer": t("vcNewCustomer"), "server": t("errServer")}|tojson }}'>
   <div class="voice-open-row">
     <button type="button" class="action voice-open">&#127908; {{ t('vcOpen') }}</button>
-    {% if pe %}<button type="button" class="action voice-photo-btn">&#128247; {{ t('phOpen') }}</button>
-    <input type="file" class="voice-photo-input" accept="image/*" capture="environment" hidden>{% endif %}
+    <button type="button" class="action voice-photo-btn">&#128247; {{ t('phOpen') }}</button>
+    <input type="file" class="voice-photo-input" accept="image/*" capture="environment" hidden>
   </div>
   <div class="voice-panel" hidden>
     <div class="voice-mic-row">

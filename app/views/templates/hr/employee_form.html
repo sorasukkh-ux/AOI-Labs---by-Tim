@@ -3,18 +3,52 @@
 {% block content %}
 <div id="tab-hr-emp-form">
 {{ page_head(t('hrEmpNew') if not emp else emp.EMP_NAME, url_for('hr.employee_list')) }}
-<form method="post" class="card" id="hr-emp-form" autocomplete="off">
+<form method="post" class="card" id="hr-emp-form" autocomplete="off" enctype="multipart/form-data">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <fieldset class="plain"{% if not editable %} disabled{% endif %}>
   {% if emp %}<p class="cap-note tight">{{ t('fieldCode') }}: <b>{{ emp.EMP_ID }}</b></p>{% endif %}
+  {# update 182: photo of the ID card / passport / work permit - read online to fill name, number, birthday, address #}
+  <div class="hr-doc-box" id="hr-doc-box" data-read-url="{{ url_for('hr.doc_read') }}" data-csrf="{{ csrf_token() }}"
+       data-text='{{ {"reading": t("hrDocReading"), "filled": t("hrDocFilled"), "server": t("errServer"), "byGemini": t("vcByGemini"), "byOpenai": t("vcByOpenai"), "byAi": t("vcByAi")}|tojson }}'>
+    <p class="card-title sub">&#129706; {{ t('hrDocTitle') }}</p>
+    <div class="two-col field-row">
+      <div><label class="field-label" for="hr-doc-ptype">{{ t('hrDocType') }}</label><select id="hr-doc-ptype" name="DOC_PHOTO_TYPE">
+        {% for d in doc_types %}<option value="{{ d }}"{% if values.get('DOC_TYPE') == d %} selected{% endif %}>{{ t(doc_keys[d]) }}</option>{% endfor %}</select></div>
+      <div><label class="field-label" for="hr-doc-photo">{{ t('hrDocPhoto') }}</label>
+        <input type="file" id="hr-doc-photo" name="DOC_PHOTO" accept="image/*" capture="environment"></div>
+    </div>
+    <p class="voice-status" id="hr-doc-status" role="status"></p>
+    <p class="login-error" id="hr-doc-error" role="alert"></p>
+    <p class="cap-note tight">{{ t('hrDocNote') }}</p>
+  </div>
   <div class="field-row"><label class="field-label" for="hr-name">{{ t('hrName') }}</label>
     <input type="text" id="hr-name" name="EMP_NAME" value="{{ values.get('EMP_NAME') or '' }}" maxlength="100" required></div>
   <div class="two-col field-row">
     <div><label class="field-label" for="hr-nick">{{ t('hrNick') }}</label><input type="text" id="hr-nick" name="NICK_NAME" value="{{ values.get('NICK_NAME') or '' }}" maxlength="50"></div>
     <div><label class="field-label" for="hr-job">{{ t('hrJob') }}</label><input type="text" id="hr-job" name="JOB_TITLE" value="{{ values.get('JOB_TITLE') or '' }}" maxlength="50" placeholder="{{ t('hrJobPh') }}"></div>
   </div>
+  <div class="field-row"><label class="field-label" for="hr-name-en">{{ t('hrNameEn') }}</label>
+    <input type="text" id="hr-name-en" name="NAME_EN" value="{{ values.get('NAME_EN') or '' }}" maxlength="100" autocapitalize="characters"></div>
+  <div class="two-col field-row">
+    <div><label class="field-label" for="hr-doc-type">{{ t('hrDocType') }}</label><select id="hr-doc-type" name="DOC_TYPE">
+      <option value="">-</option>{% for d in doc_types %}<option value="{{ d }}"{% if values.get('DOC_TYPE') == d %} selected{% endif %}>{{ t(doc_keys[d]) }}</option>{% endfor %}</select></div>
+    <div><label class="field-label" for="hr-doc-no">{{ t('hrDocNo') }}</label><input type="text" id="hr-doc-no" name="DOC_NO" value="{{ values.get('DOC_NO') or '' }}" maxlength="30" autocapitalize="characters"></div>
+  </div>
+  <div class="two-col field-row">
+    <div><label class="field-label" for="hr-birth">{{ t('hrBirth') }}</label><input type="date" id="hr-birth" name="BIRTH_DATE" value="{{ values.get('BIRTH_DATE') or '' }}"></div>
+    <div><label class="field-label" for="hr-expiry">{{ t('hrDocExpiry') }}</label><input type="date" id="hr-expiry" name="DOC_EXPIRY" value="{{ values.get('DOC_EXPIRY') or '' }}"></div>
+  </div>
+  <div class="two-col field-row">
+    <div><label class="field-label" for="hr-nation">{{ t('hrNation') }}</label><input type="text" id="hr-nation" name="NATIONALITY" value="{{ values.get('NATIONALITY') or '' }}" maxlength="30" placeholder="ไทย"></div>
+    <div></div>
+  </div>
+  <div class="field-row"><label class="field-label" for="hr-address">{{ t('hrAddress') }}</label>
+    <input type="text" id="hr-address" name="ADDRESS" value="{{ values.get('ADDRESS') or '' }}" maxlength="300">
+    <p class="cap-note tight">{{ t('hrAddressNote') }}</p></div>
   <div class="field-row"><label class="field-label" for="hr-mobile">{{ t('fieldPhone') }}</label>
     <input type="text" id="hr-mobile" name="MOBILE_NO" value="{{ values.get('MOBILE_NO') or '' }}" inputmode="tel" maxlength="20" placeholder="081-234-5678"></div>
+  <div class="field-row"><label class="field-label" for="hr-email">{{ t('hrEmail') }}</label>
+    <input type="email" id="hr-email" name="EMAIL" value="{{ values.get('EMAIL') or '' }}" maxlength="100" autocapitalize="none" inputmode="email" placeholder="name@gmail.com"></div>
   <div class="two-col field-row">
     <div><label class="field-label" for="hr-start">{{ t('hrStart') }}</label><input type="date" id="hr-start" name="START_DATE" value="{{ values.get('START_DATE') or '' }}" required></div>
     <div><label class="field-label" for="hr-prob">{{ t('hrProbDays') }}</label><input type="number" id="hr-prob" name="PROBATION_DAYS" min="0" max="365" value="{{ values.get('PROBATION_DAYS')|plain }}"></div>
@@ -43,5 +77,35 @@
   {% if editable %}<div class="two-col mt14"><a class="action" href="{{ url_for('hr.employee_list') }}">{{ t('btnCancel') }}</a>
     <button class="action primary" type="submit" id="hr-emp-save">{{ t('btnSave') }}</button></div>{% endif %}
 </form>
+{% if emp %}
+{# update 182: the worker's LINE, for the payslips #}
+<div class="card mt14" id="hr-line">
+  <p class="card-title">&#128172; {{ t('hrLineTitle') }}</p>
+  {% if emp.LINE_USER_ID %}
+  <p class="cap-note tight">&#9989; {{ t('hrLineIsLinked', name=emp.LINE_DISPLAY_NAME or '-') }}</p>
+  {% if editable %}<form method="post" action="{{ url_for('hr.employee_line_unlink', emp_id=emp.EMP_ID) }}" class="mt6"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="action danger small" type="submit" data-confirm="{{ t('hrLineUnlinkAsk') }}">{{ t('custLineUnlink') }}</button></form>{% endif %}
+  {% elif line_qr %}
+  <p class="cap-note tight">{{ t('hrLineHow') }}</p>
+  <div class="od-qr cust-line-qr" data-qr="{{ line_qr }}"></div>
+  {% else %}<p class="cap-note tight">{{ t('lnNotConfigured') }}</p>{% endif %}
+</div>
+{% endif %}
+{% if emp and docs %}
+<div class="card mt14" id="hr-docs">
+  <p class="card-title">&#129706; {{ t('hrDocSaved') }} ({{ docs|length }})</p>
+  <div class="hr-doc-grid">
+  {% for d in docs %}
+    <div class="hr-doc-item">
+      <a href="{{ url_for('hr.doc_img', doc_id=d.DOC_ID) }}" target="_blank" rel="noopener"><img src="{{ url_for('hr.doc_img', doc_id=d.DOC_ID) }}" alt="{{ t(doc_keys.get(d.DOC_TYPE, 'hrDocID')) }}"></a>
+      <span class="hr-meta">{{ t(doc_keys.get(d.DOC_TYPE, 'hrDocID')) }} · {{ d.REGIST_DATE.strftime('%d/%m/%Y') if d.REGIST_DATE else '' }}</span>
+      {% if editable %}<form method="post" action="{{ url_for('hr.doc_delete', doc_id=d.DOC_ID) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="EMP_ID" value="{{ emp.EMP_ID }}">
+        <button class="action small danger" type="submit" data-confirm="{{ t('hrDocDelAsk') }}">&#128465;</button></form>{% endif %}
+    </div>
+  {% endfor %}
+  </div>
+</div>
+{% endif %}
 </div>
 {% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/hr_doc.js') }}" defer></script>{% endblock %}

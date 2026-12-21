@@ -508,15 +508,15 @@ def _photo_openai(data, mime, kind):
     return openai_api.read_note(data, mime, _photo_system(kind), _photo_user_text(kind))
 
 
-def _photo_ai(data, mime, kind):
+def _photo_ai(data, mime, kind, system=None, user_text=None):
     """The note in the photo -> {"text": what is written, plus the form fields}. Raises ValueError(text key)."""
     import base64
     config = current_app.config
-    system = _photo_system(kind)
+    system = system or _photo_system(kind)
     body = {"model": config["AI_MODEL"], "max_tokens": 700, "system": system,
             "messages": [{"role": "user", "content": [
                 {"type": "image", "source": {"type": "base64", "media_type": mime, "data": base64.b64encode(data).decode("ascii")}},
-                {"type": "text", "text": _photo_user_text(kind)}]}]}
+                {"type": "text", "text": user_text or _photo_user_text(kind)}]}]}
     req = urllib.request.Request(config["AI_API_URL"], data=json.dumps(body).encode("utf-8"), method="POST",
                                  headers={"content-type": "application/json", "x-api-key": config["AI_API_KEY"],
                                           "anthropic-version": "2023-06-01"})
@@ -594,3 +594,23 @@ def parse_photo(data, mime, kind, user_id=""):
     if not fields and not result["customers"] and not result.get("name"):
         raise ValueError("phNothing")
     return result
+
+
+def read_image_online(data, mime, system, user_text):
+    """update 182: any picture -> the JSON the system prompt asks for, read by the online readers in turn
+    (ChatGPT, Gemini, Claude - never the NUC). Returns (dict, engine). Raises ValueError(reason key)."""
+    from . import openai_api, gemini_api
+    engines = [e for e in photo_engines() if e != "local"]
+    if not engines:
+        raise ValueError("gmNoKey")
+    last = "gmFail"
+    for engine in engines:
+        try:
+            if engine == "openai":
+                return openai_api.read_note(data, mime, system, user_text), engine
+            if engine == "gemini":
+                return gemini_api.read_note(data, mime, system, user_text), engine
+            return _photo_ai(data, mime, "customer", system, user_text), engine
+        except ValueError as error:
+            last = str(error)
+    raise ValueError(last)

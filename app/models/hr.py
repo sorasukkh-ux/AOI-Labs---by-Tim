@@ -24,6 +24,10 @@ from .counter import Counter
 from ..timeutil import now_utc, today_local
 
 EMP, ATT, ADV, PAY = "AOIMS_EMPLOYEE", "AOITS_ATTEND", "AOITS_ADVANCE", "AOITS_PAYROLL"
+DOC = "AOIMS_EMPDOC"                                 # update 182: photos of the ID card / passport / work permit
+DOC_TYPES = ("ID", "PP", "WP")                       # Thai ID card, passport, work permit
+DOC_KEYS = {"ID": "hrDocID", "PP": "hrDocPP", "WP": "hrDocWP"}
+DOC_MAX_PER_EMP, DOC_MAX_BYTES = 6, 8 * 1024 * 1024
 ACTIVE, RESIGNED = "A", "R"
 STATUSES = ("P", "H", "W", "S", "K", "A")
 STATUS_KEYS = {"P": "hrStP", "H": "hrStH", "W": "hrStW", "S": "hrStS", "K": "hrStK", "A": "hrStA"}
@@ -90,7 +94,19 @@ def _employee_values(form):
     mobile = clean_text(form.get("MOBILE_NO"), 20)
     if mobile and not re.match(r"^[0-9 ()\-+]+$", mobile):
         raise ValidationError("custErrMobile")
+    from . import mailer
+    email = clean_text(form.get("EMAIL"), 100).lower()          # update 183: optional, for the payslip
+    if email and not mailer.valid(email):
+        raise ValidationError("hrErrEmail")
+    doc_type = (form.get("DOC_TYPE") or "").strip().upper()
+    birth = form.get("BIRTH_DATE") or ""
+    expiry = form.get("DOC_EXPIRY") or ""
     return {"EMP_NAME": name, "NICK_NAME": clean_text(form.get("NICK_NAME"), 50), "MOBILE_NO": mobile,
+            # update 182: identity document, birthday and current address
+            "NAME_EN": clean_text(form.get("NAME_EN"), 100), "DOC_TYPE": doc_type if doc_type in DOC_TYPES else None,
+            "DOC_NO": clean_text(form.get("DOC_NO"), 30), "DOC_EXPIRY": _day(expiry).isoformat() if expiry else None,
+            "NATIONALITY": clean_text(form.get("NATIONALITY"), 30), "BIRTH_DATE": _day(birth).isoformat() if birth else None,
+            "ADDRESS": clean_text(form.get("ADDRESS"), 300), "EMAIL": email or None,
             "JOB_TITLE": clean_text(form.get("JOB_TITLE"), 50),
             "START_DATE": start.isoformat(), "PROBATION_DAYS": int(days),
             "PROBATION_END": (start + timedelta(days=int(days))).isoformat(), "DAY_RATE": rate, "RATE_AFTER": after,
@@ -372,3 +388,193 @@ def unconfirm(branch_id, pid):
 
 def payslip(pay_id):
     return col(PAY).find_one({"PAY_ID": pay_id}, NO_ID)
+
+
+# ---------- update 182: identity documents ----------
+def _jpeg(data):
+    """Any phone photo -> JPEG at most 1600 px (readable, a few hundred KB). ValidationError if it is no picture."""
+    import io
+    try:
+        from PIL import Image, ImageOps
+        img = ImageOps.exif_transpose(Image.open(io.BytesIO(data))).convert("RGB")
+    except Exception:
+        raise ValidationError("hrErrPhoto")
+    scale = min(1.0, 1600.0 / max(img.size))
+    if scale < 1.0:
+        img = img.resize((int(img.width * scale), int(img.height * scale)), Image.LANCZOS)
+    out = io.BytesIO()
+    img.save(out, "JPEG", quality=85)
+    return out.getvalue()
+
+
+def add_doc(emp_id, branch_id, doc_type, data, ope_user):
+    import base64
+    emp = employee(emp_id)
+    if not emp or emp["BRANCH_ID"] != branch_id:
+        raise ValidationError("hrErrEmp")
+    if not data or len(data) > DOC_MAX_BYTES:
+        raise ValidationError("hrErrPhoto")
+    if col(DOC).count_documents({"EMP_ID": emp["EMP_ID"]}) >= DOC_MAX_PER_EMP:
+        raise ValidationError("hrErrDocMax", n=DOC_MAX_PER_EMP)
+    jpeg = _jpeg(data)
+    doc = {"DOC_ID": "ED%05d" % Counter.next("EMPDOC"), "EMP_ID": emp["EMP_ID"], "BRANCH_ID": branch_id,
+           "DOC_TYPE": doc_type if doc_type in DOC_TYPES else "ID", "MIME": "image/jpeg", "SIZE": len(jpeg),
+           "DATA": base64.b64encode(jpeg).decode("ascii")}
+    doc.update(audit_new(ope_user))
+    col(DOC).insert_one(dict(doc))
+    return doc["DOC_ID"]
+
+
+def docs(emp_id):
+    """The documents of a worker, without the picture."""
+    rows = col(DOC).find({"EMP_ID": emp_id}, {"_id": 0, "DATA": 0})
+    return sorted(rows, key=lambda d: d["DOC_ID"])
+
+
+def doc_image(doc_id, branch_id):
+    import base64
+    d = col(DOC).find_one({"DOC_ID": doc_id, "BRANCH_ID": branch_id}, NO_ID)
+    return (base64.b64decode(d["DATA"]), d["MIME"]) if d else (None, None)
+
+
+def delete_doc(doc_id, branch_id):
+    col(DOC).delete_one({"DOC_ID": doc_id, "BRANCH_ID": branch_id})
+
+
+DOC_SYSTEM = ("You read a photo of an identity document of a worker in Thailand: a Thai ID card (บัตรประจำตัวประชาชน), "
+              "a passport, or a work permit / pink card (ใบอนุญาตทำงาน, บัตรชมพู) of a worker from Myanmar, Laos or "
+              "Cambodia. Reply with one JSON object only, no other text. Keys (leave out what is not on the document): "
+              "DOC_TYPE: ID (Thai ID card), PP (passport) or WP (work permit / pink card). FULL_NAME: the name in Thai as "
+              "printed, with the title (นาย / นาง / นางสาว). NAME_EN: the name in English as printed. DOC_NO: the document "
+              "number as printed (13 digits for a Thai ID, keep the dashes / spaces out). BIRTH_DATE and EXPIRY_DATE: "
+              "YYYY-MM-DD in the Gregorian calendar (Thai documents use the Buddhist year: subtract 543, e.g. 2528 -> "
+              "1985; Thai month names: ม.ค. 01 ... ธ.ค. 12). ADDRESS: the address printed on the document, in Thai, as one "
+              "line. NATIONALITY: in Thai (ไทย / เมียนมา / ลาว / กัมพูชา). Never invent a value that you cannot read.")
+
+
+def read_doc(data, mime):
+    """A photo of an ID card / passport / work permit -> form fields, read online (never on the NUC)."""
+    from . import voice
+    if not data or len(data) > DOC_MAX_BYTES:
+        raise ValueError("hrErrPhoto")
+    try:
+        jpeg = _jpeg(data)
+    except ValidationError:
+        raise ValueError("hrErrPhoto")
+    found, engine = voice.read_image_online(jpeg, "image/jpeg", DOC_SYSTEM, "Read this identity document.")
+    out = {}
+    if found.get("FULL_NAME"):
+        out["EMP_NAME"] = clean_text(str(found["FULL_NAME"]), 100)
+    for src, key, size in (("NAME_EN", "NAME_EN", 100), ("DOC_NO", "DOC_NO", 30), ("ADDRESS", "ADDRESS", 300),
+                           ("NATIONALITY", "NATIONALITY", 30)):
+        if found.get(src):
+            out[key] = clean_text(str(found[src]), size)
+    if out.get("DOC_NO"):
+        out["DOC_NO"] = re.sub(r"[\s-]", "", out["DOC_NO"]) if (found.get("DOC_TYPE") or "").upper() == "ID" else out["DOC_NO"]
+    if str(found.get("DOC_TYPE") or "").upper() in DOC_TYPES:
+        out["DOC_TYPE"] = str(found["DOC_TYPE"]).upper()
+    for src, key in (("BIRTH_DATE", "BIRTH_DATE"), ("EXPIRY_DATE", "DOC_EXPIRY")):
+        value = str(found.get(src) or "")[:10]
+        try:
+            d = datetime.strptime(value, "%Y-%m-%d").date()
+            if d.year > 2400:                                # still in the Buddhist year
+                d = d.replace(year=d.year - 543)
+            out[key] = d.isoformat()
+        except ValueError:
+            pass
+    if not out:
+        raise ValueError("phNothing")
+    return out, engine
+
+
+# ---------- update 182: payslip to the worker's LINE ----------
+def line_ticket(emp_id):
+    from . import line_link
+    return line_link.ticket_url(emp_id)
+
+
+def line_unlink(emp_id, branch_id):
+    col(EMP).update_one({"EMP_ID": emp_id, "BRANCH_ID": branch_id},
+                        {"$set": {"LINE_USER_ID": None, "LINE_LINK_DATE": None, "LINE_DISPLAY_NAME": None}})
+
+
+def send_payslip_line(pay_id, browser_origin=None):
+    """The payslip as a LINE card (same look as the receipt) to the worker's LINE. Returns a text key."""
+    from . import line_flex, notify
+    from ..i18n import t_in
+    p = payslip(pay_id)
+    if not p:
+        return "hrErrPayslip"
+    emp = employee(p["EMP_ID"]) or {}
+    user_id = (emp.get("LINE_USER_ID") or "").strip()
+    if not notify.configured():
+        return "lnNotConfigured"
+    if not notify.USER_ID.match(user_id):
+        return "hrLineNotLinked"
+    money = lambda v: "{:,.2f}".format(v or 0)
+    th = lambda k: t_in("th", k)
+    period = "%s/%s - %s/%s/%s" % (p["FROM_DATE"][8:10], p["FROM_DATE"][5:7], p["TO_DATE"][8:10], p["TO_DATE"][5:7], p["TO_DATE"][:4])
+    lines = [(th("hrSlipDays").replace("{n}", "%g" % (p.get("WORK_DAYS") or 0)), "", None, money(p.get("WAGE")))]
+    if p.get("OT_PAY"):
+        lines.append(("OT %g h" % ((p.get("OT_HRS") or 0) + (p.get("OT_HOL_HRS") or 0)), "", None, money(p.get("OT_PAY"))))
+    if p.get("SSO"):
+        lines.append((th("hrSso"), "", None, "-" + money(p.get("SSO"))))
+    if p.get("ADVANCE"):
+        lines.append((th("hrAdvance"), "", None, "-" + money(p.get("ADVANCE"))))
+    flex = line_flex.receipt(th("hrSlipTitle"), p["EMP_ID"], p.get("EMP_NAME") or p["EMP_ID"], period, lines, money(p.get("NET")),
+                             notify.public_base(browser_origin),
+                             {"no": th("fieldCode"), "customer": th("hrName"), "date": th("hrSlipPaidFor"), "total": th("hrNet")})
+    text = th("hrSlipLineText").replace("{name}", p.get("EMP_NAME") or "").replace("{period}", period).replace("{net}", money(p.get("NET")))
+    problem = notify._push(user_id, text, flex=flex)
+    col(PAY).update_one({"PAY_ID": pay_id}, {"$set": {"LINE_SENT": now_utc() if problem is None else None,
+                                                      "LINE_ERROR": None if problem is None else problem[:200]}})
+    return "hrSlipLineSent" if problem is None else notify.reason_key(problem)
+
+
+# ---------- update 183: payslip by e-mail ----------
+def send_payslip_email(pay_id):
+    """The payslip to the worker's e-mail: the slip picture (like the 80 mm print) attached and a short table. Text key."""
+    import io
+    from . import mailer, printing
+    from ..i18n import t_in
+    p = payslip(pay_id)
+    if not p:
+        return "hrErrPayslip"
+    emp = employee(p["EMP_ID"]) or {}
+    to = (emp.get("EMAIL") or "").strip()
+    if not mailer.configured():
+        return "mlOff"
+    if not to:
+        return "hrNoEmail"
+    th = lambda k: t_in("th", k)
+    money = lambda v: "{:,.2f}".format(v or 0)
+    period = "%s/%s - %s/%s/%s" % (p["FROM_DATE"][8:10], p["FROM_DATE"][5:7], p["TO_DATE"][8:10], p["TO_DATE"][5:7], p["TO_DATE"][:4])
+    rows = [(th("hrSlipDays").replace("{n}", "%g" % (p.get("WORK_DAYS") or 0)), money(p.get("WAGE")))]
+    if p.get("OT_PAY"):
+        rows.append(("OT %g h" % ((p.get("OT_HRS") or 0) + (p.get("OT_HOL_HRS") or 0)), money(p.get("OT_PAY"))))
+    rows.append((th("hrGross"), money(p.get("GROSS"))))
+    if p.get("SSO"):
+        rows.append((th("hrSso"), "-" + money(p.get("SSO"))))
+    if p.get("ADVANCE"):
+        rows.append((th("hrAdvance"), "-" + money(p.get("ADVANCE"))))
+    rows.append((th("hrNet"), money(p.get("NET")) + " THB"))
+    from html import escape
+    name = p.get("EMP_NAME") or p["EMP_ID"]
+    text = "%s\n%s %s (%s)\n%s %s\n\n%s\n\nAOI Labs" % (th("hrSlipTitle"), th("hrName"), name, p["EMP_ID"], th("hrSlipPaidFor"), period,
+                                                       "\n".join("%s: %s" % r for r in rows))
+    html = ("<div style=\"font-family:sans-serif\"><h2>%s</h2><p>%s<br>%s %s</p><table cellpadding=\"6\" style=\"border-collapse:collapse\">%s</table>"
+            "<p style=\"color:#666\">AOI Labs</p></div>") % (
+        escape(th("hrSlipTitle")), escape("%s (%s)" % (name, p["EMP_ID"])), escape(th("hrSlipPaidFor")), escape(period),
+        "".join("<tr><td style=\"border-bottom:1px solid #ddd\">%s</td><td style=\"border-bottom:1px solid #ddd;text-align:right\"><b>%s</b></td></tr>"
+                % (escape(a), escape(b)) for a, b in rows))
+    attachments = []
+    try:
+        img, _label = printing.render("payslip", pay_id)
+        buf = io.BytesIO()
+        img.save(buf, "PNG")
+        attachments.append(("payslip-%s-%s.png" % (p["EMP_ID"], p["PERIOD"]), "image/png", buf.getvalue()))
+    except Exception:                                       # the e-mail goes without the picture
+        pass
+    problem = mailer.send(to, "%s %s %s" % (th("hrSlipTitle"), name, period), text, html, attachments)
+    col(PAY).update_one({"PAY_ID": pay_id}, {"$set": {"EMAIL_SENT": now_utc() if problem is None else None, "EMAIL_ERROR": problem}})
+    return "hrSlipEmailSent" if problem is None else problem

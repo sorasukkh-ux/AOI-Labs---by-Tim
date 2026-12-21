@@ -152,7 +152,7 @@
         mic.disabled = false; fillBtn.disabled = false; barDone(res.ok);
         if (!res.ok) {
           setStatus(""); showError(res.error || text.server);
-          if (res.fallback) canRecord = false;          // the server cannot do it: the browser's recognition from now on
+          area.focus();                                 // update 181: no offline reader - type it in
           return;
         }
         area.value = ((area.value.trim() ? area.value.trim() + " " : "") + res.text).trim();

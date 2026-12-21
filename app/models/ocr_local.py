@@ -26,7 +26,8 @@ _cache = {"at": 0.0, "ok": False}
 
 
 def enabled():
-    return os.environ.get("AOI_PHOTO_LOCAL", "1").strip().lower() not in ("0", "false", "no", "off")
+    from .stt import offline_on                      # update 181: off unless AOI_OFFLINE_READERS=1
+    return offline_on() and os.environ.get("AOI_PHOTO_LOCAL", "1").strip().lower() not in ("0", "false", "no", "off")
 
 
 def model_name():

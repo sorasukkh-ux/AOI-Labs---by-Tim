@@ -26,8 +26,14 @@ _model = None
 _error = None
 
 
+def offline_on():
+    """update 181 (Tim): the NUC's own readers are not used unless AOI_OFFLINE_READERS=1 - voice and photos are read
+    online (Gemini / ChatGPT) or typed in by hand."""
+    return os.environ.get("AOI_OFFLINE_READERS", "0").strip().lower() in ("1", "true", "yes", "on")
+
+
 def enabled():
-    return os.environ.get("AOI_STT", "1").strip().lower() not in ("0", "false", "no", "off")
+    return offline_on() and os.environ.get("AOI_STT", "1").strip().lower() not in ("0", "false", "no", "off")
 
 
 def installed():
