@@ -3193,5 +3193,6 @@
  "hrCardColourPrint": "Print colour card",
  "hrCardSave": "Save card picture",
  "hrCardSinceLbl": "Since",
- "hrCardColourNote": "Print on a colour printer (85.6 x 54 mm, ID-card size) or choose “Save as PDF” and print it at a shop. Cut along the edge and laminate."
+ "hrCardColourNote": "Print on a colour printer (85.6 x 54 mm, ID-card size) or choose “Save as PDF” and print it at a shop. Cut along the edge and laminate.",
+ "hrSlipReview": "Review slip"
 }

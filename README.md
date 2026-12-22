@@ -340,6 +340,12 @@ are kept in `AOITS_SYSLOG` (14 days), the checks in `AOITS_HEALTH` (7 days).
 customer's LINE when "Also send to the customer's LINE" is ticked (shown for customers linked to LINE); "Send to LINE
 only" sends without printing. The same public https address is needed as for the queue QR (update 47).
 
+## Draft payslip: review, print, LINE (update 190, DB 1.90)
+
+Before a period is confirmed each worker card on Payroll has **ดูสลิป** (review page `/hr/payslip/draft/<id>?period=`),
+**พิมพ์สลิป (ร่าง)** and **LINE (ร่าง)**. The LINE card and text say "(ร่าง)" with the not-confirmed note. Nothing is
+saved; after confirming, the normal payslip buttons take over.
+
 ## Employee photo (required) + colour employee card (updates 188-189, DB 1.90)
 
 - **รูปถ่ายพนักงาน** at the top of the worker form is required: a new worker cannot be saved without it, and an

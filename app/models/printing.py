@@ -360,14 +360,7 @@ def render(doc, ref, width_px=576):
             p = hr.payslip(ref)
         else:                                             # update 186: preview of an unconfirmed period, ref EMP_ID|PERIOD
             emp_id, _, pid = (ref or "").partition("|")
-            emp = hr.employee(emp_id)
-            p = None
-            if emp:
-                r = hr.compute(emp["BRANCH_ID"], pid)
-                p = next((dict(x) for x in r["rows"] if x["EMP_ID"] == emp_id), None)
-                if p:
-                    p.update({"FROM_DATE": r["from"].isoformat(), "TO_DATE": r["to"].isoformat(), "PERIOD": pid,
-                              "BANK_NAME": p.get("BANK_NAME") or emp.get("BANK_NAME"), "BANK_ACCT": p.get("BANK_ACCT") or emp.get("BANK_ACCT")})
+            p = hr.draft_slip(emp_id, pid)
         if not p:
             raise ValidationError("hrErrPayslip")
         money = lambda v: "{:,.2f}".format(v or 0)

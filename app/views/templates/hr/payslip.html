@@ -2,7 +2,8 @@
 {% from "_macros.html" import page_head %}
 {% block content %}
 <div id="tab-hr-slip">
-{{ page_head(t('hrSlipTitle'), url_for('hr.payroll', period=s.PERIOD)) }}
+{{ page_head(t('hrSlipTitle') ~ (' (' ~ t('hrDraft') ~ ')' if s.DRAFT else ''), url_for('hr.payroll', period=s.PERIOD)) }}
+{% if s.DRAFT %}<p class="notice warn">{{ t('hrDraftNote') }}</p>{% endif %}
 <div class="card hr-slip">
   <p class="card-title">{{ s.EMP_NAME }} ({{ s.EMP_ID }})</p>
   <p class="cap-note tight">{{ s.FROM_DATE[8:10] }}/{{ s.FROM_DATE[5:7] }} – {{ s.TO_DATE[8:10] }}/{{ s.TO_DATE[5:7] }}/{{ s.TO_DATE[:4] }}</p>
@@ -14,6 +15,13 @@
   <div class="result-row"><span>{{ t('hrAdvance') }}</span><b>-{{ s.ADVANCE|num }}</b></div>
   <div class="result-row hr-net"><span>{{ t('hrNet') }}</span><b>{{ s.NET|num }} THB</b></div>
   {% if s.BANK_ACCT %}<p class="cap-note tight">{{ s.BANK_NAME or '' }} {{ s.BANK_ACCT }}</p>{% endif %}
+  {% if s.DRAFT %}
+  <div class="btn-pair mt14">
+    <button class="action primary" type="button" data-print data-doc="payslipdraft" data-ref="{{ s.EMP_ID }}|{{ s.PERIOD }}">&#128424; {{ t('hrPrintDraft') }}</button>
+    <form method="post" action="{{ url_for('hr.payslip_draft_line', emp_id=s.EMP_ID) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="period" value="{{ s.PERIOD }}"><input type="hidden" name="PUBLIC_BASE" value="" data-public-base>
+      <button class="action" type="submit">&#128172; {{ t('hrSlipLine') }} ({{ t('hrDraft') }})</button></form>
+  </div>
+  {% else %}
   <div class="btn-pair mt14">
     <button class="action primary" type="button" data-print data-doc="payslip" data-ref="{{ s.PAY_ID }}">&#128424; {{ t('hrPrintSlip') }}</button>
     <form method="post" action="{{ url_for('hr.payslip_line', pay_id=s.PAY_ID) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="PUBLIC_BASE" value="" data-public-base>
@@ -21,6 +29,7 @@
     <form method="post" action="{{ url_for('hr.payslip_email', pay_id=s.PAY_ID) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <button class="action" type="submit">&#128231; {{ t('hrSlipEmail') }}</button></form>
   </div>
+  {% endif %}
   {% if s.EMAIL_SENT %}<p class="cap-note tight">&#9989; {{ t('hrSlipEmailDone', date=s.EMAIL_SENT.strftime('%d/%m/%Y %H:%M')) }}</p>{% endif %}
   {% if s.LINE_SENT %}<p class="cap-note tight">&#9989; {{ t('hrSlipLineDone', date=s.LINE_SENT.strftime('%d/%m/%Y %H:%M')) }}</p>{% endif %}
 </div>

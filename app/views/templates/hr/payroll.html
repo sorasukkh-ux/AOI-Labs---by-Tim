@@ -30,7 +30,10 @@
         <button class="action small" type="submit">&#128172; LINE{% if p.LINE_SENT %} &#9989;{% endif %}</button></form>
       <form method="post" action="{{ url_for('hr.payslip_email', pay_id=p.PAY_ID) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="next" value="payroll">
         <button class="action small" type="submit">&#128231; {{ t('hrEmailShort') }}{% if p.EMAIL_SENT %} &#9989;{% endif %}</button></form></div>
-    {% elif has_printer %}<div class="hr-pay-actions"><button class="action small" type="button" data-print data-doc="payslipdraft" data-ref="{{ p.EMP_ID }}|{{ pid }}">&#128424; {{ t('hrPrintDraft') }}</button></div>{% endif %}
+    {% else %}<div class="hr-pay-actions"><a class="action small" href="{{ url_for('hr.payslip_draft', emp_id=p.EMP_ID, period=pid) }}">&#128065; {{ t('hrSlipReview') }}</a>
+      {% if has_printer %}<button class="action small" type="button" data-print data-doc="payslipdraft" data-ref="{{ p.EMP_ID }}|{{ pid }}">&#128424; {{ t('hrPrintDraft') }}</button>{% endif %}
+      <form method="post" action="{{ url_for('hr.payslip_draft_line', emp_id=p.EMP_ID) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="period" value="{{ pid }}"><input type="hidden" name="next" value="payroll"><input type="hidden" name="PUBLIC_BASE" value="" data-public-base>
+        <button class="action small" type="submit">&#128172; LINE ({{ t('hrDraft') }})</button></form></div>{% endif %}
   </div>
   {% else %}
   <p class="hint">{{ t('hrPayNone') }}</p>

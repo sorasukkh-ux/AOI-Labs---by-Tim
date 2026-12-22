@@ -7975,3 +7975,30 @@ class Update189(Base):
         self.logout()
         self.assertEqual(Image.open(io.BytesIO(self.client.get(url).data)).size, (1012, 638))
         self.assertEqual(self.client.get("/hr/employees/E0001/card.png").status_code in (302, 401, 403), True)
+
+
+class Update190(Base):
+    """Before confirming: review, print and LINE the draft payslip."""
+
+    def test_draft_actions(self):
+        from app.models import hr
+        self.login("admin", "factory1")
+        self.post("/hr/employees/new", {"EMP_NAME": "ทดสอบ คำหวาน", "START_DATE": "2026-12-01", "PROBATION_DAYS": "90", "DAY_RATE": "400"},
+                  "/hr/employees/new")
+        with mock.patch("app.models.hr.today_local", return_value=__import__("datetime").date(2026, 12, 20)):
+            self.post("/hr/attendance", {"date": "2026-12-17", "ST_E0001": "P"}, "/hr/attendance")
+        page = self.text("/hr/payroll?period=2026-12-2")
+        self.assertIn("/hr/payslip/draft/E0001?period=2026-12-2", page)
+        self.assertIn("/hr/payslip/draft/E0001/line", page)
+        slip = self.text("/hr/payslip/draft/E0001?period=2026-12-2")
+        self.assertIn("สลิปค่าแรง (ร่าง)", slip)
+        self.assertIn('data-doc="payslipdraft" data-ref="E0001|2026-12-2"', slip)
+        self.assertEqual(self.client.get("/hr/payslip/draft/E0001?period=2026-11-1").status_code, 404)
+        with self.app.app_context():
+            hr.col(hr.EMP).update_one({"EMP_ID": "E0001"}, {"$set": {"LINE_USER_ID": "U" + "a" * 32}})
+        with mock.patch.dict(os.environ, {"AOI_LINE_CHANNEL_TOKEN": "tok"}), \
+                mock.patch("app.models.notify._push", return_value=None) as push:
+            self.post("/hr/payslip/draft/E0001/line", {"period": "2026-12-2", "next": "payroll"}, "/hr/payroll?period=2026-12-2")
+        self.assertTrue(push.call_args.args[1].startswith("(ร่าง)"))
+        self.assertIn("ร่าง", json.dumps(push.call_args.kwargs["flex"], ensure_ascii=False))
+        self.assertEqual(self.db("AOITS_PAYROLL"), [])

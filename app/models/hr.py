@@ -427,6 +427,26 @@ def payslip(pay_id):
     return col(PAY).find_one({"PAY_ID": pay_id}, NO_ID)
 
 
+def draft_slip(emp_id, pid, branch_id=None):
+    """update 186/190: the payslip of a period not confirmed yet, worked out from today's attendance (nothing saved).
+    None when the worker has nothing in that period, or the period is already confirmed."""
+    emp = employee(emp_id)
+    if not emp or (branch_id and emp["BRANCH_ID"] != branch_id):
+        return None
+    try:
+        r = compute(emp["BRANCH_ID"], pid)
+    except Exception:                                     # noqa: BLE001 - a bad period id
+        return None
+    if r["confirmed"]:
+        return None
+    p = next((dict(x) for x in r["rows"] if x["EMP_ID"] == emp_id), None)
+    if p:
+        p.update({"FROM_DATE": r["from"].isoformat(), "TO_DATE": r["to"].isoformat(), "PERIOD": pid, "DRAFT": True,
+                  "BRANCH_ID": emp["BRANCH_ID"], "PAY_ID": None,
+                  "BANK_NAME": p.get("BANK_NAME") or emp.get("BANK_NAME"), "BANK_ACCT": p.get("BANK_ACCT") or emp.get("BANK_ACCT")})
+    return p
+
+
 # ---------- update 182: identity documents ----------
 def _jpeg(data):
     """Any phone photo -> JPEG at most 1600 px (readable, a few hundred KB). ValidationError if it is no picture."""
@@ -535,13 +555,14 @@ def line_unlink(emp_id, branch_id):
                         {"$set": {"LINE_USER_ID": None, "LINE_LINK_DATE": None, "LINE_DISPLAY_NAME": None}})
 
 
-def send_payslip_line(pay_id, browser_origin=None):
+def send_payslip_line(pay_id, browser_origin=None, slip=None):
     """The payslip as a LINE card (same look as the receipt) to the worker's LINE. Returns a text key."""
     from . import line_flex, notify
     from ..i18n import t_in
-    p = payslip(pay_id)
+    p = slip or payslip(pay_id)                       # update 190: slip = a draft (not confirmed, not saved)
     if not p:
         return "hrErrPayslip"
+    draft = bool(p.get("DRAFT"))
     emp = employee(p["EMP_ID"]) or {}
     user_id = (emp.get("LINE_USER_ID") or "").strip()
     if not notify.configured():
@@ -558,11 +579,18 @@ def send_payslip_line(pay_id, browser_origin=None):
         lines.append((th("hrSso"), "", None, "-" + money(p.get("SSO"))))
     if p.get("ADVANCE"):
         lines.append((th("hrAdvance"), "", None, "-" + money(p.get("ADVANCE"))))
-    flex = line_flex.receipt(th("hrSlipTitle"), p["EMP_ID"], p.get("EMP_NAME") or p["EMP_ID"], period, lines, money(p.get("NET")),
+    title = th("hrSlipTitle") + (" (%s)" % th("hrDraft") if draft else "")
+    if draft:
+        lines.append((th("hrDraftNote"), "", None, ""))
+    flex = line_flex.receipt(title, p["EMP_ID"], p.get("EMP_NAME") or p["EMP_ID"], period, lines, money(p.get("NET")),
                              notify.public_base(browser_origin),
                              {"no": th("fieldCode"), "customer": th("hrName"), "date": th("hrSlipPaidFor"), "total": th("hrNet")})
     text = th("hrSlipLineText").replace("{name}", p.get("EMP_NAME") or "").replace("{period}", period).replace("{net}", money(p.get("NET")))
+    if draft:
+        text = "(%s) " % th("hrDraft") + text
     problem = notify._push(user_id, text, flex=flex)
+    if draft:
+        return "hrSlipLineSent" if problem is None else notify.reason_key(problem)
     col(PAY).update_one({"PAY_ID": pay_id}, {"$set": {"LINE_SENT": now_utc() if problem is None else None,
                                                       "LINE_ERROR": None if problem is None else problem[:200]}})
     return "hrSlipLineSent" if problem is None else notify.reason_key(problem)

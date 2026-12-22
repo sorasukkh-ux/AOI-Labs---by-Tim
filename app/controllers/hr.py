@@ -295,6 +295,33 @@ def payslip_view(pay_id):
     return render_template("hr/payslip.html", s=slip)
 
 
+@bp.route("/payslip/draft/<emp_id>")
+@require(PAY)
+def payslip_draft(emp_id):
+    """update 190: review a payslip before the period is confirmed."""
+    slip = hr.draft_slip(emp_id, request.args.get("period", ""), operating_branch())
+    if not slip:
+        abort(404)
+    return render_template("hr/payslip.html", s=slip)
+
+
+@bp.route("/payslip/draft/<emp_id>/line", methods=["POST"])
+@require(PAY)
+def payslip_draft_line(emp_id):
+    """update 190: the draft payslip to the worker's LINE (marked draft; nothing saved)."""
+    pid = request.form.get("period", "")
+    slip = hr.draft_slip(emp_id, pid, operating_branch())
+    if not slip:
+        abort(404)
+    key = hr.send_payslip_line(None, request.form.get("PUBLIC_BASE"), slip=slip)
+    if key == "hrSlipLineSent":
+        flash_ok(key)
+    else:
+        flash_error(ValidationError(key))
+    return redirect(url_for("hr.payroll", period=pid) if request.form.get("next") == "payroll"
+                    else url_for("hr.payslip_draft", emp_id=emp_id, period=pid))
+
+
 @bp.route("/payslip/<pay_id>/email", methods=["POST"])
 @require(PAY)
 def payslip_email(pay_id):
