@@ -340,6 +340,14 @@ are kept in `AOITS_SYSLOG` (14 days), the checks in `AOITS_HEALTH` (7 days).
 customer's LINE when "Also send to the customer's LINE" is ticked (shown for customers linked to LINE); "Send to LINE
 only" sends without printing. The same public https address is needed as for the queue QR (update 47).
 
+## Payroll connected to Account (update 192, DB 1.91)
+
+Cash basis, REF_ORD_TYPE `HR`, auto entries (cannot be deleted by hand), ACC_CAT LABOUR:
+- cash advance recorded -> expense "เบิกล่วงหน้า <name>" on the advance date (REF `AV00001`); deleted advance -> removed
+- period confirmed -> expense "ค่าแรงงวด ..." = total net pay (REF `PAY-<period>`) and "ประกันสังคม งวด ..." = worker 5%
+  + employer 5% (REF `SSO-<period>`), dated the period's last day; ยกเลิกยืนยัน removes both
+- Account links HR entries to the Payroll page. Every add/remove is in AOILOG_ACCOUNT.
+
 ## Payslip LINE card rows on one line (update 191, DB 1.90)
 
 The payslip card sent by LINE put each amount on the line under its label (receipt item layout). Payslip rows now show

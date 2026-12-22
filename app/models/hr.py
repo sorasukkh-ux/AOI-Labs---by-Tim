@@ -253,6 +253,10 @@ def add_advance(branch_id, form, ope_user):
            "ADV_DATE": day.isoformat(), "AMOUNT": amount, "NOTE": clean_text(form.get("NOTE"), 100), "PAY_ID": None}
     doc.update(audit_new(ope_user))
     col(ADV).insert_one(dict(doc))
+    from .account import Account                        # update 192: the cash paid out goes to Account
+    from ..i18n import t_in
+    Account.post_hr(branch_id, amount, "%s %s (%s)" % (t_in("th", "hrAcctAdvance"), emp.get("EMP_NAME") or emp["EMP_ID"], emp["EMP_ID"]),
+                    doc["ADV_ID"], ope_user, day)
     return doc
 
 
@@ -264,11 +268,13 @@ def open_advances(branch_id, until=None):
     return sorted(rows, key=lambda a: (a["ADV_DATE"], a["ADV_ID"]))
 
 
-def delete_advance(branch_id, adv_id):
+def delete_advance(branch_id, adv_id, ope_user=None):
     adv = col(ADV).find_one({"ADV_ID": adv_id, "BRANCH_ID": branch_id}, NO_ID)
     if not adv or adv.get("PAY_ID"):
         raise ValidationError("hrErrAdvance")
     col(ADV).delete_one({"ADV_ID": adv_id})
+    from .account import Account                        # update 192
+    Account.remove_hr(branch_id, [adv_id], ope_user or "system")
 
 
 # ---------- pay periods ----------
@@ -407,10 +413,29 @@ def confirm(branch_id, pid, ope_user):
         col(PAY).insert_one(doc)
         if r["ADV_IDS"]:
             col(ADV).update_many({"ADV_ID": {"$in": r["ADV_IDS"]}}, {"$set": {"PAY_ID": doc["PAY_ID"]}})
+    _post_period(branch_id, pid, result, ope_user)
     return len(result["rows"])
 
 
-def unconfirm(branch_id, pid):
+def _period_refs(pid):
+    return ("PAY-" + pid, "SSO-" + pid)
+
+
+def _post_period(branch_id, pid, result, ope_user):
+    """update 192: payday in Account - the net pay of everyone, and social security (worker 5% + mill 5%) for the
+    office. Advances were posted when they were paid. Dated the period's last day."""
+    from .account import Account
+    from ..i18n import t_in
+    span = "%s - %s" % (result["from"].strftime("%d/%m"), result["to"].strftime("%d/%m/%Y"))
+    net = round_half_up(sum(r.get("NET") or 0 for r in result["rows"]), 2)
+    sso = round_half_up(sum((r.get("SSO") or 0) + (r.get("SSO_EMPLOYER") or 0) for r in result["rows"]), 2)
+    pay_ref, sso_ref = _period_refs(pid)
+    n = len(result["rows"])
+    Account.post_hr(branch_id, net, t_in("th", "hrAcctWages").replace("{span}", span).replace("{n}", str(n)), pay_ref, ope_user, result["to"])
+    Account.post_hr(branch_id, sso, t_in("th", "hrAcctSso").replace("{span}", span), sso_ref, ope_user, result["to"])
+
+
+def unconfirm(branch_id, pid, ope_user=None):
     """Opens a confirmed period again (a mistake found): payslips removed, its advances open again."""
     rows = list(col(PAY).find({"BRANCH_ID": branch_id, "PERIOD": pid, "STATUS": CONFIRMED}, NO_ID))
     if not rows:
@@ -421,6 +446,8 @@ def unconfirm(branch_id, pid):
     ids = [r["PAY_ID"] for r in rows]
     col(ADV).update_many({"PAY_ID": {"$in": ids}}, {"$set": {"PAY_ID": None}})
     col(PAY).delete_many({"PAY_ID": {"$in": ids}})
+    from .account import Account                        # update 192: payday entries taken back
+    Account.remove_hr(branch_id, _period_refs(pid), ope_user or "system")
 
 
 def payslip(pay_id):

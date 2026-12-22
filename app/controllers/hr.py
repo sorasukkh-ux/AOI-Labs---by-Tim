@@ -261,13 +261,13 @@ def payroll():
             if action == "confirm":
                 flash_ok("hrConfirmed", n=hr.confirm(branch, pid, _user()))
             elif action == "unconfirm":
-                hr.unconfirm(branch, pid)
+                hr.unconfirm(branch, pid, _user())
                 flash_ok("hrUnconfirmed")
             elif action == "advance":
                 hr.add_advance(branch, request.form, _user())
                 flash_ok("hrAdvSaved")
             elif action == "adv_del":
-                hr.delete_advance(branch, request.form.get("ADV_ID"))
+                hr.delete_advance(branch, request.form.get("ADV_ID"), _user())
                 flash_ok("hrAdvDeleted")
             elif action == "settings":
                 hr.save_settings(branch, request.form, _user())

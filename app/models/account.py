@@ -34,6 +34,29 @@ class Account:
         col(cls.LOG).insert_one(log)
         return entry
 
+    # ---------- update 192: payroll (REF_ORD_TYPE HR) ----------
+    @classmethod
+    def post_hr(cls, branch_id, amount, description, ref, ope_user, day=None):
+        """An expense from HR (advance, wages, social security), budget category LABOUR. `day`: local date (date)."""
+        entry = cls._post(branch_id, "EX", amount, description, ref, "HR", None, ope_user)
+        if entry:
+            values = {"ACC_CAT": "LABOUR"}
+            if day:
+                values["ACC_DATE"] = datetime(day.year, day.month, day.day, 12, tzinfo=local_tz())
+            col(cls.COL).update_one({"ACC_ID": entry["ACC_ID"]}, {"$set": values})
+            col(cls.LOG).update_one({"ACC_ID": entry["ACC_ID"], "LOG_ACTION": "C"}, {"$set": values})
+            entry.update(values)
+        return entry
+
+    @classmethod
+    def remove_hr(cls, branch_id, refs, ope_user):
+        """Takes back the HR entries of these references (period cancelled, advance deleted); logged as D."""
+        for entry in list(col(cls.COL).find({"BRANCH_ID": branch_id, "REF_ORD_TYPE": "HR", "REF_ORD_ID": {"$in": list(refs)}}, NO_ID)):
+            col(cls.COL).delete_one({"ACC_ID": entry["ACC_ID"]})
+            log = {k: v for k, v in entry.items() if k not in ("REGIST_DATE", "LAST_UPDATE")}
+            log.update({"LOG_ACTION": "D", "LOG_DATE": now_utc(), "OPE_USER": ope_user})
+            col(cls.LOG).insert_one(log)
+
     @classmethod
     def post_milling_income(cls, order, descriptions, ope_user):
         """Income for a closed milling order (payment is taken when the customer collects).

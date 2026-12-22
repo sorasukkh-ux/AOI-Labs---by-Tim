@@ -3194,5 +3194,9 @@
  "hrCardSave": "Save card picture",
  "hrCardSinceLbl": "Since",
  "hrCardColourNote": "Print on a colour printer (85.6 x 54 mm, ID-card size) or choose “Save as PDF” and print it at a shop. Cut along the edge and laminate.",
- "hrSlipReview": "Review slip"
+ "hrSlipReview": "Review slip",
+ "hrAcctAdvance": "Advance",
+ "hrAcctWages": "Wages {span} ({n} workers)",
+ "hrAcctSso": "Social security {span} (worker + employer)",
+ "hrAcctNote": "Confirming posts the expenses to Account: net wages and social security (worker + employer). Advances are posted on the day they are paid."
 }

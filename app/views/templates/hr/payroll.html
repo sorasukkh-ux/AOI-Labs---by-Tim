@@ -56,6 +56,7 @@
 {% elif not r.confirmed and r.rows and can_confirm %}
 <form method="post" class="mt14"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="confirm"><input type="hidden" name="period" value="{{ pid }}">
   <button class="action primary full" type="submit" id="hr-confirm" data-confirm="{{ t('hrConfirmAsk') }}">&#9989; {{ t('hrConfirm') }}</button></form>
+<p class="cap-note tight">{{ t('hrAcctNote') }}</p>
 {% elif r.confirmed %}
 <form method="post" class="mt14" action="{{ url_for('hr.payslip_line', pay_id='ALL') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="period" value="{{ pid }}"><input type="hidden" name="PUBLIC_BASE" value="" data-public-base>
   <button class="action primary full" type="submit" id="hr-line-all">&#128172; {{ t('hrSlipLineAllBtn') }}</button></form>

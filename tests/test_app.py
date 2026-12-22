@@ -8016,3 +8016,32 @@ class Update191(Base):
         self.assertEqual(rows[0]["layout"], "horizontal")
         self.assertEqual([c["text"] for c in rows[0]["contents"]], ["ค่าแรง 2 วัน", "800.00"])
         self.assertEqual((rows[1]["type"], rows[1]["text"]), ("text", "ยังไม่ได้ยืนยันจ่าย"))
+
+
+class Update192(Base):
+    """Payroll in Account: advances when paid, net wages + social security (both parts) on confirm, taken back on cancel."""
+
+    def test_account(self):
+        import datetime as dt
+        self.login("admin", "factory1")
+        self.post("/hr/employees/new", {"EMP_NAME": "สรศักดิ์", "START_DATE": "2026-12-01", "PROBATION_DAYS": "90", "DAY_RATE": "400",
+                                        "SSO_FLG": "1"}, "/hr/employees/new")
+        hr_rows = lambda: sorted((e["REF_ORD_ID"], e["ACC_AMOUNT"]) for e in self.db("AOITS_ACCOUNT") if e.get("REF_ORD_TYPE") == "HR")
+        with mock.patch("app.models.hr.today_local", return_value=dt.date(2026, 12, 21)):
+            for d in ("2026-12-17", "2026-12-18"):
+                self.post("/hr/attendance", {"date": d, "ST_E0001": "P"}, "/hr/attendance")
+            self.post("/hr/payroll?period=2026-12-2", {"action": "advance", "period": "2026-12-2", "EMP_ID": "E0001",
+                                                       "ADV_DATE": "2026-12-21", "AMOUNT": "400"}, "/hr/payroll")
+        adv = self.db("AOITS_ADVANCE")[0]["ADV_ID"]
+        self.assertEqual(hr_rows(), [(adv, 400.0)])
+        e = [x for x in self.db("AOITS_ACCOUNT") if x["REF_ORD_ID"] == adv][0]
+        self.assertEqual((e["ACC_TYPE"], e["AUTO_FLG"], e["ACC_CAT"]), ("EX", True, "LABOUR"))
+        with mock.patch("app.models.hr.today_local", return_value=dt.date(2027, 1, 1)):
+            self.post("/hr/payroll?period=2026-12-2", {"action": "confirm", "period": "2026-12-2"}, "/hr/payroll")
+        self.assertEqual(hr_rows(), sorted([(adv, 400.0), ("PAY-2026-12-2", 360.0), ("SSO-2026-12-2", 80.0)]))
+        self.assertIn("/hr/payroll?period=2026-12-2", self.text("/finance/account"))
+        self.post("/hr/payroll?period=2026-12-2", {"action": "unconfirm", "period": "2026-12-2"}, "/hr/payroll")
+        self.assertEqual(hr_rows(), [(adv, 400.0)])
+        self.post("/hr/payroll?period=2026-12-2", {"action": "adv_del", "period": "2026-12-2", "ADV_ID": adv}, "/hr/payroll")
+        self.assertEqual(hr_rows(), [])
+        self.assertTrue(any(l["LOG_ACTION"] == "D" for l in self.db("AOILOG_ACCOUNT")))

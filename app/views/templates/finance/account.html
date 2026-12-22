@@ -48,7 +48,7 @@
     <tr data-acc="{{ e.ACC_ID }}">
       <td class="nowrap">{{ e.date }}</td>
       <td>{{ e.ACC_DESC }}{% if e.AUTO_FLG %} <span class="badge manual">{{ t('acctAutoLabel') }}</span>{% endif %}</td>
-      <td>{% if e.ref_url %}<a href="{{ e.ref_url }}"{% if e.REF_ORD_TYPE != 'ML' %} data-popup{% endif %}>{{ e.REF_ORD_ID }}</a>{% else %}{{ e.REF_ORD_ID or '—' }}{% endif %}</td>
+      <td>{% if e.ref_url %}<a href="{{ e.ref_url }}"{% if e.REF_ORD_TYPE not in ('ML', 'HR') %} data-popup{% endif %}>{{ e.REF_ORD_ID }}</a>{% else %}{{ e.REF_ORD_ID or '—' }}{% endif %}</td>
       <td class="num nowrap acct-amt {{ 'in' if e.ACC_TYPE == 'IN' else 'ex' }}">{{ '+' if e.ACC_TYPE == 'IN' else '-' }}{{ money(e.ACC_AMOUNT) }}</td>
       <td>{% if not e.AUTO_FLG and can_delete %}
         <form method="post" class="inline-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="delete">

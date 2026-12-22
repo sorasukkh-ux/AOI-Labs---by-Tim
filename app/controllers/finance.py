@@ -252,6 +252,10 @@ def account():
             ref_url = url_for("service_milling.order_detail", ord_id=e["REF_ORD_ID"])
         elif e.get("REF_ORD_TYPE") in ("BY", "SL") and can("SV_BSSTATUS"):
             ref_url = url_for("service_buysell.billing", ids=e["REF_ORD_ID"])
+        elif e.get("REF_ORD_TYPE") == "HR" and can("HR_PAY"):                # update 192: payroll entries
+            ref = e.get("REF_ORD_ID") or ""
+            pid = ref.split("-", 1)[1] if ref[:4] in ("PAY-", "SSO-") else None
+            ref_url = url_for("hr.payroll", period=pid) if pid else url_for("hr.payroll")
         rows.append(dict(e, date=fmt_date(e["ACC_DATE"]), ref_url=ref_url))
     return render_template("finance/account.html", rows=rows, income=income, expense=expense, net=net,
                            f=request.args.get("f"), today=today_local().isoformat(),
