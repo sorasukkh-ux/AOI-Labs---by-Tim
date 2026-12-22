@@ -28,6 +28,7 @@ DOC = "AOIMS_EMPDOC"                                 # update 182: photos of the
 DOC_TYPES = ("ID", "PP", "WP")                       # Thai ID card, passport, work permit
 DOC_KEYS = {"ID": "hrDocID", "PP": "hrDocPP", "WP": "hrDocWP"}
 DOC_MAX_PER_EMP, DOC_MAX_BYTES = 6, 8 * 1024 * 1024
+FACE = "FA"                                           # update 188: the worker's own photo (one per worker, required)
 CARD_QR_PREFIX = "AOI-EMP-"                          # update 184: the QR on the employee card
 ACTIVE, RESIGNED = "A", "R"
 STATUSES = ("P", "H", "W", "S", "K", "A")
@@ -116,19 +117,32 @@ def _employee_values(form):
             "NOTE": clean_text(form.get("NOTE"), 300)}
 
 
-def add_employee(branch_id, form, ope_user):
+def add_employee(branch_id, form, ope_user, face=None):
     values = _employee_values(form)
+    if not face:                                          # update 188: the worker's photo is required
+        raise ValidationError("hrErrFace")
+    face_jpeg = _jpeg(face) if len(face) <= DOC_MAX_BYTES else None
+    if not face_jpeg:
+        raise ValidationError("hrErrPhoto")
     values.update({"EMP_ID": "E%04d" % Counter.next("EMP"), "BRANCH_ID": branch_id, "EMP_STATUS": ACTIVE,
                    "RESIGN_DATE": None}, **audit_new(ope_user))
     col(EMP).insert_one(dict(values))
+    set_face(values["EMP_ID"], branch_id, face_jpeg, ope_user)
     return employee(values["EMP_ID"])
 
 
-def update_employee(emp_id, branch_id, form, ope_user):
+def update_employee(emp_id, branch_id, form, ope_user, face=None):
     current = employee(emp_id)
     if not current or current["BRANCH_ID"] != branch_id:
         raise ValidationError("hrErrEmp")
     values = _employee_values(form)
+    face_jpeg = None
+    if face:
+        face_jpeg = _jpeg(face) if len(face) <= DOC_MAX_BYTES else None
+        if not face_jpeg:
+            raise ValidationError("hrErrPhoto")
+    elif not current.get("FACE_DOC_ID"):
+        raise ValidationError("hrErrFace")
     status = form.get("EMP_STATUS", current.get("EMP_STATUS"))
     if status not in (ACTIVE, RESIGNED):
         status = ACTIVE
@@ -137,7 +151,27 @@ def update_employee(emp_id, branch_id, form, ope_user):
                              if status == RESIGNED else None)
     values.update(audit_update(ope_user))
     col(EMP).update_one({"EMP_ID": current["EMP_ID"]}, {"$set": values})
+    if face_jpeg:
+        set_face(current["EMP_ID"], branch_id, face_jpeg, ope_user)
     return employee(current["EMP_ID"])
+
+
+def set_face(emp_id, branch_id, jpeg, ope_user):
+    """update 188: keeps one photo of the worker (AOIMS_EMPDOC, DOC_TYPE FA) and its id on the employee."""
+    import base64
+    col(DOC).delete_many({"EMP_ID": emp_id, "DOC_TYPE": FACE})
+    doc = {"DOC_ID": "ED%05d" % Counter.next("EMPDOC"), "EMP_ID": emp_id, "BRANCH_ID": branch_id, "DOC_TYPE": FACE,
+           "MIME": "image/jpeg", "SIZE": len(jpeg), "DATA": base64.b64encode(jpeg).decode("ascii")}
+    doc.update(audit_new(ope_user))
+    col(DOC).insert_one(dict(doc))
+    col(EMP).update_one({"EMP_ID": emp_id}, {"$set": {"FACE_DOC_ID": doc["DOC_ID"]}})
+    return doc["DOC_ID"]
+
+
+def face_image(emp_id):
+    import base64
+    d = col(DOC).find_one({"EMP_ID": emp_id, "DOC_TYPE": FACE}, NO_ID)
+    return base64.b64decode(d["DATA"]) if d else None
 
 
 def rate_on(emp, day):
@@ -417,7 +451,7 @@ def add_doc(emp_id, branch_id, doc_type, data, ope_user):
         raise ValidationError("hrErrEmp")
     if not data or len(data) > DOC_MAX_BYTES:
         raise ValidationError("hrErrPhoto")
-    if col(DOC).count_documents({"EMP_ID": emp["EMP_ID"]}) >= DOC_MAX_PER_EMP:
+    if col(DOC).count_documents({"EMP_ID": emp["EMP_ID"], "DOC_TYPE": {"$ne": FACE}}) >= DOC_MAX_PER_EMP:
         raise ValidationError("hrErrDocMax", n=DOC_MAX_PER_EMP)
     jpeg = _jpeg(data)
     doc = {"DOC_ID": "ED%05d" % Counter.next("EMPDOC"), "EMP_ID": emp["EMP_ID"], "BRANCH_ID": branch_id,
@@ -430,7 +464,7 @@ def add_doc(emp_id, branch_id, doc_type, data, ope_user):
 
 def docs(emp_id):
     """The documents of a worker, without the picture."""
-    rows = col(DOC).find({"EMP_ID": emp_id}, {"_id": 0, "DATA": 0})
+    rows = [d for d in col(DOC).find({"EMP_ID": emp_id}, {"_id": 0, "DATA": 0}) if d.get("DOC_TYPE") != FACE]
     return sorted(rows, key=lambda d: d["DOC_ID"])
 
 
@@ -560,7 +594,7 @@ def send_card_line(emp_id, browser_origin=None):
     base = notify.public_base(browser_origin)
     if not base:
         return "hrCardNoPublic"
-    url = base + url_for("line_api.employee_card", emp_id=emp_id, t=card_token(emp_id))
+    url = base + url_for("line_api.employee_card", emp_id=emp_id, t=card_token(emp_id), v=emp.get("FACE_DOC_ID") or "0")
     text = t_in("th", "hrCardLineText").replace("{name}", emp.get("EMP_NAME") or emp_id).replace("{id}", emp_id)
     problem = notify._push(user_id, text, image_url=url)
     return "hrCardLineSent" if problem is None else notify.reason_key(problem)

@@ -65,14 +65,11 @@ def employee_card(emp_id):
     """Update 185: the employee card picture for the worker's LINE (secret token in the address)."""
     import io
     import secrets
-    from ..models import hr, printing
+    from ..models import empcard, hr
     emp = hr.employee(emp_id)
     if not emp or not secrets.compare_digest(request.args.get("t", ""), hr.card_token(emp["EMP_ID"])):
         abort(404)
-    img, _ = printing.render("empcard", emp["EMP_ID"])
-    buf = io.BytesIO()
-    img.convert("L").save(buf, "PNG")
-    resp = Response(buf.getvalue(), mimetype="image/png")
+    resp = Response(empcard.png(emp["EMP_ID"]), mimetype="image/png")      # update 189: in colour, with the photo
     resp.headers["Cache-Control"] = "public, max-age=3600"
     return resp
 

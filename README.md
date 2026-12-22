@@ -340,6 +340,26 @@ are kept in `AOITS_SYSLOG` (14 days), the checks in `AOITS_HEALTH` (7 days).
 customer's LINE when "Also send to the customer's LINE" is ticked (shown for customers linked to LINE); "Send to LINE
 only" sends without printing. The same public https address is needed as for the queue QR (update 47).
 
+## Employee photo (required) + colour employee card (updates 188-189, DB 1.90)
+
+- **รูปถ่ายพนักงาน** at the top of the worker form is required: a new worker cannot be saved without it, and an
+  existing worker without one must get it on the next save. One photo per worker (AOIMS_EMPDOC DOC_TYPE FA,
+  AOIMS_EMPLOYEE.FACE_DOC_ID), replaced by choosing a new one; shown on the list and the form.
+- **Colour employee card** (ID-card size 85.6 x 54 mm, 1012 x 638 px): photo, name, nickname, job, ID, QR, start
+  date. Worker page > **บัตรพนักงานสี** opens `/hr/employees/<id>/card` - print on a colour printer or Save as PDF,
+  or save the picture. The LINE card (update 185) is now this colour picture. The 80 mm receipt printer still
+  prints black and white (with the photo dithered).
+
+## ID document photo: camera or photo library (update 187, DB 1.89)
+
+The employee document photo field no longer forces the camera (`capture` removed): on iPhone it offers
+Photo Library / Take Photo / Choose File, so a photo already taken can be used.
+
+## Draft payslip print (update 186, DB 1.89)
+
+Before a period is confirmed, each worker card on Payroll has **พิมพ์สลิป (ร่าง)**: the 80 mm slip marked "ร่าง" with
+"not confirmed yet - amounts may change", worked out from today's attendance. Nothing is saved or locked.
+
 ## Employee card by LINE (update 185, DB 1.89)
 
 Worker page > **ส่งบัตรพนักงานทาง LINE** (shown once the worker's LINE is linked) sends the card picture (same as the

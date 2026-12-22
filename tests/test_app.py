@@ -33,6 +33,14 @@ from app.models.user import User                             # noqa: E402
 PASSWORD = "aoi12345"
 
 
+def _tiny_jpeg():
+    """update 188: a small photo for the required employee photo."""
+    from PIL import Image
+    buf = io.BytesIO()
+    Image.new("RGB", (60, 80), (200, 170, 140)).save(buf, "JPEG")
+    return buf.getvalue()
+
+
 class Base(unittest.TestCase):
     def setUp(self):
         settings = {"TESTING": True, "SECRET_KEY": "test-key", "DB_BACKEND": "memory"}
@@ -87,6 +95,8 @@ class Base(unittest.TestCase):
     def post(self, path, data=None, token_from="/", headers=None):
         data = dict(data or {})
         data["csrf_token"] = self.token(token_from)
+        if re.match(r"^/hr/employees/(new|E\d+)$", path) and "FACE_PHOTO" not in data and not data.pop("_noface", None):
+            data["FACE_PHOTO"] = (io.BytesIO(_tiny_jpeg()), "face.jpg")      # update 188: the photo is required
         return self.client.post(path, data=data, headers=headers or {})
 
     def text(self, path):
@@ -2959,7 +2969,7 @@ class Update39(Base):
 
     def test_card_page_is_not_hidden_in_print(self):
         css = self.text("/static/css/app.css")
-        self.assertIn("body.cust-card-page *, body.line-poster * { visibility: visible; }", css)
+        self.assertIn("body.cust-card-page *, body.line-poster *, body.emp-card-page * { visibility: visible; }", css)
         self.assertIn(".qr-label, .qr-label * { visibility: visible; }", css)
 
 
@@ -7758,19 +7768,19 @@ class Update182(Base):
         # save with the photo
         data = {"csrf_token": tok, "EMP_NAME": "นายแหมาน คำจันทร์", "START_DATE": "2026-12-21", "PROBATION_DAYS": "90", "DAY_RATE": "400",
                 "DOC_TYPE": "ID", "DOC_NO": "1409900123456", "BIRTH_DATE": "1985-09-06", "ADDRESS": "บ้านพักโรงสี", "DOC_PHOTO_TYPE": "ID",
-                "DOC_PHOTO": (io.BytesIO(self._jpeg()), "id.jpg", "image/jpeg")}
+                "DOC_PHOTO": (io.BytesIO(self._jpeg()), "id.jpg", "image/jpeg"), "FACE_PHOTO": (io.BytesIO(_tiny_jpeg()), "f.jpg", "image/jpeg")}
         r = self.client.post("/hr/employees/new", data=data, content_type="multipart/form-data")
         self.assertEqual(r.status_code, 302)
         e = self.db("AOIMS_EMPLOYEE")[-1]
         self.assertEqual((e["BIRTH_DATE"], e["ADDRESS"], e["DOC_NO"]), ("1985-09-06", "บ้านพักโรงสี", "1409900123456"))
-        d = self.db("AOIMS_EMPDOC")[0]
+        d = [x for x in self.db("AOIMS_EMPDOC") if x["DOC_TYPE"] != "FA"][0]
         self.assertEqual((d["EMP_ID"], d["DOC_TYPE"], d["MIME"]), (e["EMP_ID"], "ID", "image/jpeg"))
         from PIL import Image
         img = self.client.get("/hr/doc/%s.jpg" % d["DOC_ID"])
         self.assertEqual(max(Image.open(io.BytesIO(img.data)).size), 1600)                 # shrunk
         self.assertIn("hr-docs", self.text("/hr/employees/%s" % e["EMP_ID"]))
         self.post("/hr/doc/%s/delete" % d["DOC_ID"], {"EMP_ID": e["EMP_ID"]}, "/hr/employees/%s" % e["EMP_ID"])
-        self.assertEqual(self.db("AOIMS_EMPDOC"), [])
+        self.assertEqual([x for x in self.db("AOIMS_EMPDOC") if x["DOC_TYPE"] != "FA"], [])
         # no reader set up: the reason
         with mock.patch.dict(os.environ, {"AOI_GEMINI_API_KEY": "", "AOI_OPENAI_API_KEY": ""}):
             r = self.client.post("/hr/doc/read", data={"csrf_token": tok, "photo": (io.BytesIO(self._jpeg()), "id.jpg", "image/jpeg")},
@@ -7885,7 +7895,83 @@ class Update185(Base):
                 self.post("/hr/employees/E0001/card-line", {"PUBLIC_BASE": "https://blue-cat.ngrok-free.app"}, "/hr/employees/E0001")
         url = push.call_args.kwargs["image_url"]
         self.assertTrue(url.startswith("https://blue-cat.ngrok-free.app/line/empcard/E0001.png?t="))
-        self.client.get("/logout")
+        self.logout()
         r = self.client.get(url.split("ngrok-free.app")[1])
         self.assertEqual((r.status_code, r.mimetype), (200, "image/png"))
         self.assertEqual(self.client.get("/line/empcard/E0001.png?t=bad").status_code, 404)
+
+
+class Update186(Base):
+    """Draft payslip print before the period is confirmed."""
+
+    def test_draft(self):
+        from app.models import printing
+        self.login("admin", "factory1")
+        self.post("/hr/employees/new", {"EMP_NAME": "ทดสอบ คำหวาน", "START_DATE": "2026-12-01", "PROBATION_DAYS": "90", "DAY_RATE": "400"},
+                  "/hr/employees/new")
+        with mock.patch("app.models.hr.today_local", return_value=__import__("datetime").date(2026, 12, 20)):
+            self.post("/hr/attendance", {"date": "2026-12-17", "ST_E0001": "P"}, "/hr/attendance")
+        with mock.patch("app.models.printing.default_for", return_value={"PRINTER_ID": "P1"}):
+            self.assertIn('data-ref="E0001|2026-12-2"', self.text("/hr/payroll?period=2026-12-2"))
+        with self.app.test_request_context():
+            img, label = printing.render("payslipdraft", "E0001|2026-12-2")
+            self.assertEqual(label, "E0001 2026-12-2 draft")
+            with self.assertRaises(Exception):
+                printing.render("payslipdraft", "E0001|2026-11-1")
+        self.assertEqual(self.db("AOITS_PAYROLL"), [])
+
+
+class Update188(Base):
+    """The worker's own photo: required on new and on edit when missing, on the list, form and printed card."""
+
+    def test_face(self):
+        from app.models import hr, printing
+        self.login("admin", "factory1")
+        base = {"EMP_NAME": "ทดสอบ คำหวาน", "START_DATE": "2026-12-01", "PROBATION_DAYS": "90", "DAY_RATE": "400"}
+        r = self.post("/hr/employees/new", dict(base, _noface=1), "/hr/employees/new")
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("กรุณาใส่รูปถ่ายพนักงาน", r.get_data(as_text=True))
+        self.assertEqual(self.db("AOIMS_EMPLOYEE"), [])
+        self.post("/hr/employees/new", base, "/hr/employees/new")
+        e = self.db("AOIMS_EMPLOYEE")[0]
+        self.assertTrue(e["FACE_DOC_ID"])
+        page = self.text("/hr/employees/E0001")
+        self.assertIn('id="hr-face-img" src="/hr/doc/%s.jpg"' % e["FACE_DOC_ID"], page)
+        self.assertIn(e["FACE_DOC_ID"], self.text("/hr/employees"))
+        self.assertNotIn("hr-doc-item", page)                               # not among the ID documents
+        self.post("/hr/employees/E0001", dict(base, _noface=1), "/hr/employees/E0001")    # keeps the photo
+        self.post("/hr/employees/E0001", base, "/hr/employees/E0001")                     # replaces it
+        faces = [d for d in self.db("AOIMS_EMPDOC") if d["DOC_TYPE"] == "FA"]
+        self.assertEqual(len(faces), 1)
+        self.assertEqual(self.db("AOIMS_EMPLOYEE")[0]["FACE_DOC_ID"], faces[0]["DOC_ID"])
+        with self.app.app_context():                                          # an old worker without a photo
+            hr.col(hr.EMP).update_one({"EMP_ID": "E0001"}, {"$set": {"FACE_DOC_ID": None}})
+            hr.col(hr.DOC).delete_many({})
+        r = self.post("/hr/employees/E0001", dict(base, _noface=1), "/hr/employees/E0001")
+        self.assertIn("กรุณาใส่รูปถ่ายพนักงาน", r.get_data(as_text=True))
+        self.post("/hr/employees/E0001", base, "/hr/employees/E0001")
+        with self.app.test_request_context():
+            img, _ = printing.render("empcard", "E0001")
+        self.assertGreater(img.size[1], 600)
+
+
+class Update189(Base):
+    """Colour employee card with the photo: page, picture, LINE picture."""
+
+    def test_colour(self):
+        from PIL import Image
+        self.login("admin", "factory1")
+        self.post("/hr/employees/new", {"EMP_NAME": "ทดสอบ คำหวาน", "NICK_NAME": "หอม", "JOB_TITLE": "แบกกระสอบ", "START_DATE": "2026-12-01",
+                                        "PROBATION_DAYS": "90", "DAY_RATE": "400"}, "/hr/employees/new")
+        self.assertIn('id="hr-card-colour"', self.text("/hr/employees/E0001"))
+        self.assertIn("emp-card-page", self.text("/hr/employees/E0001/card"))
+        r = self.client.get("/hr/employees/E0001/card.png")
+        im = Image.open(io.BytesIO(r.data))
+        self.assertEqual((r.mimetype, im.size, im.mode), ("image/png", (1012, 638), "RGB"))
+        self.assertEqual(im.getpixel((500, 60)), (37, 99, 235))
+        with self.app.app_context():
+            from app.models import hr
+            url = "/line/empcard/E0001.png?t=" + hr.card_token("E0001")
+        self.logout()
+        self.assertEqual(Image.open(io.BytesIO(self.client.get(url).data)).size, (1012, 638))
+        self.assertEqual(self.client.get("/hr/employees/E0001/card.png").status_code in (302, 401, 403), True)

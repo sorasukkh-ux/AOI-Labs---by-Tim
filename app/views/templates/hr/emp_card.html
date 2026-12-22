@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="th"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
+<title>{{ t('hrCardTitle') }} {{ emp.EMP_ID }}</title><link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}"></head>
+<body class="emp-card-page">
+<div class="ec-page">
+  <img class="ec-card" src="{{ url_for('hr.employee_card_png', emp_id=emp.EMP_ID) }}" alt="{{ emp.EMP_NAME }}">
+  <div class="ec-actions">
+    <button class="action primary" type="button" data-print>&#128424; {{ t('hrCardColourPrint') }}</button>
+    <a class="action" href="{{ url_for('hr.employee_card_png', emp_id=emp.EMP_ID, download=1) }}">&#11015; {{ t('hrCardSave') }}</a>
+    <a class="action" href="{{ url_for('hr.employee_view', emp_id=emp.EMP_ID) }}">&larr; {{ emp.EMP_NAME }}</a>
+  </div>
+  <p class="cap-note ec-note">{{ t('hrCardColourNote') }}</p>
+</div>
+<script src="{{ url_for('static', filename='js/poster.js') }}" defer></script>
+</body></html>

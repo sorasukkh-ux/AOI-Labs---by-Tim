@@ -15,6 +15,7 @@
 <div class="hr-list" id="hr-emp-list">
   {% for e in rows %}
   <a class="card hr-row{% if e.EMP_STATUS != 'A' %} hr-left{% endif %}" href="{{ url_for('hr.employee_view', emp_id=e.EMP_ID) }}">
+    {% if e.FACE_DOC_ID %}<img class="hr-face-sm" src="{{ url_for('hr.doc_img', doc_id=e.FACE_DOC_ID) }}" alt="" loading="lazy">{% else %}<span class="hr-face-sm hr-face-empty">&#128100;</span>{% endif %}
     <div class="hr-row-main"><b>{{ e.EMP_NAME }}</b>{% if e.NICK_NAME %} ({{ e.NICK_NAME }}){% endif %}
       <span class="hr-meta">{{ e.EMP_ID }}{% if e.JOB_TITLE %} · {{ e.JOB_TITLE }}{% endif %}{% if e.MOBILE_NO %} · {{ e.MOBILE_NO }}{% endif %}</span></div>
     <div class="hr-row-side">

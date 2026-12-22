@@ -7,6 +7,14 @@
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <fieldset class="plain"{% if not editable %} disabled{% endif %}>
   {% if emp %}<p class="cap-note tight">{{ t('fieldCode') }}: <b>{{ emp.EMP_ID }}</b></p>{% endif %}
+  {# update 188: the worker's own photo (required) #}
+  <div class="hr-face-box" id="hr-face-box">
+    {% if emp and emp.FACE_DOC_ID %}<a href="{{ url_for('hr.doc_img', doc_id=emp.FACE_DOC_ID) }}" target="_blank" rel="noopener"><img class="hr-face" id="hr-face-img" src="{{ url_for('hr.doc_img', doc_id=emp.FACE_DOC_ID) }}" alt="{{ t('hrFace') }}"></a>
+    {% else %}<div class="hr-face hr-face-empty" id="hr-face-img">&#128100;</div>{% endif %}
+    <div class="hr-face-side"><label class="field-label" for="hr-face-photo">{{ t('hrFace') }} <span class="req">*</span></label>
+      <input type="file" id="hr-face-photo" name="FACE_PHOTO" accept="image/*"{% if not (emp and emp.FACE_DOC_ID) %} required{% endif %}>
+      <p class="cap-note tight">{{ t('hrFaceNote') if not (emp and emp.FACE_DOC_ID) else t('hrFaceChange') }}</p></div>
+  </div>
   {# update 182: photo of the ID card / passport / work permit - read online to fill name, number, birthday, address #}
   <div class="hr-doc-box" id="hr-doc-box" data-read-url="{{ url_for('hr.doc_read') }}" data-csrf="{{ csrf_token() }}"
        data-text='{{ {"reading": t("hrDocReading"), "filled": t("hrDocFilled"), "server": t("errServer"), "byGemini": t("vcByGemini"), "byOpenai": t("vcByOpenai"), "byAi": t("vcByAi")}|tojson }}'>
@@ -15,7 +23,7 @@
       <div><label class="field-label" for="hr-doc-ptype">{{ t('hrDocType') }}</label><select id="hr-doc-ptype" name="DOC_PHOTO_TYPE">
         {% for d in doc_types %}<option value="{{ d }}"{% if values.get('DOC_TYPE') == d %} selected{% endif %}>{{ t(doc_keys[d]) }}</option>{% endfor %}</select></div>
       <div><label class="field-label" for="hr-doc-photo">{{ t('hrDocPhoto') }}</label>
-        <input type="file" id="hr-doc-photo" name="DOC_PHOTO" accept="image/*" capture="environment"></div>
+        <input type="file" id="hr-doc-photo" name="DOC_PHOTO" accept="image/*"></div>
     </div>
     <p class="voice-status" id="hr-doc-status" role="status"></p>
     <p class="login-error" id="hr-doc-error" role="alert"></p>
@@ -82,7 +90,9 @@
 <div class="card mt14" id="hr-card">
   <p class="card-title">&#129706; {{ t('hrCardTitle') }}</p>
   <p class="cap-note tight">{{ t('hrCardNote') }}</p>
-  <button class="action primary mt6" type="button" data-print data-doc="empcard" data-ref="{{ emp.EMP_ID }}" id="hr-card-print">&#128424; {{ t('hrCardPrint') }}</button>
+  {% if emp.FACE_DOC_ID %}<img class="ec-card mt6" src="{{ url_for('hr.employee_card_png', emp_id=emp.EMP_ID) }}" alt="{{ t('hrCardTitle') }}" loading="lazy">{% endif %}
+  <a class="action primary mt6" href="{{ url_for('hr.employee_card_page', emp_id=emp.EMP_ID) }}" id="hr-card-colour">&#127912; {{ t('hrCardColour') }}</a>
+  <button class="action mt6" type="button" data-print data-doc="empcard" data-ref="{{ emp.EMP_ID }}" id="hr-card-print">&#128424; {{ t('hrCardPrint') }}</button>
   {% if emp.LINE_USER_ID %}
   <form method="post" class="mt6" action="{{ url_for('hr.employee_card_line', emp_id=emp.EMP_ID) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="PUBLIC_BASE" value="" data-public-base>
     <button class="action" type="submit" id="hr-card-line">&#128172; {{ t('hrCardLine') }}</button></form>

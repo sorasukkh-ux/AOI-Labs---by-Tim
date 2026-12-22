@@ -27,7 +27,7 @@ from .counter import Counter
 from ..timeutil import now_utc, to_local
 
 PRINTERS, JOBS = "AOIMS_PRINTER", "AOITS_PRINTJOB"
-DOCS = ("label", "card", "receipt", "grade", "test", "loc", "payslip", "empcard")   # 176: payslip, 184: employee card      # update 156: loc = storage location QR labels
+DOCS = ("label", "card", "receipt", "grade", "test", "loc", "payslip", "empcard", "payslipdraft")   # 186: draft   # 176: payslip, 184: employee card      # update 156: loc = storage location QR labels
 KINDS, CONNS, LANGUAGES = ("receipt", "label"), ("USB", "TCP"), ("ESCPOS",)
 QUEUED, PRINTED, FAILED = "Q", "P", "F"
 ATTEMPTS, RETRY_SECONDS, FRESH_MINUTES = 3, 10, 10
@@ -339,6 +339,9 @@ def render(doc, ref, width_px=576):
         if not e:
             raise ValidationError("hrErrEmp")
         _head(s, cfg, t("hrCardTitle"))
+        face = hr.face_image(e["EMP_ID"])                 # update 188: the worker's photo on the card
+        if face:
+            s.picture(face, max_h=360)
         s.text(e.get("EMP_NAME") or e["EMP_ID"], 34, True, "center")
         if e.get("NICK_NAME"):
             s.text("(%s)" % e["NICK_NAME"], 26, align="center", gap=0)
@@ -351,13 +354,26 @@ def render(doc, ref, width_px=576):
         if e.get("MOBILE_NO"):
             s.text(e["MOBILE_NO"], 22, align="center")
         return s.image(), e["EMP_ID"]
-    if doc == "payslip":                                  # update 176: the worker's pay for two weeks
+    if doc in ("payslip", "payslipdraft"):                # update 176: the worker's pay for two weeks
         from . import hr
-        p = hr.payslip(ref)
+        if doc == "payslip":
+            p = hr.payslip(ref)
+        else:                                             # update 186: preview of an unconfirmed period, ref EMP_ID|PERIOD
+            emp_id, _, pid = (ref or "").partition("|")
+            emp = hr.employee(emp_id)
+            p = None
+            if emp:
+                r = hr.compute(emp["BRANCH_ID"], pid)
+                p = next((dict(x) for x in r["rows"] if x["EMP_ID"] == emp_id), None)
+                if p:
+                    p.update({"FROM_DATE": r["from"].isoformat(), "TO_DATE": r["to"].isoformat(), "PERIOD": pid,
+                              "BANK_NAME": p.get("BANK_NAME") or emp.get("BANK_NAME"), "BANK_ACCT": p.get("BANK_ACCT") or emp.get("BANK_ACCT")})
         if not p:
             raise ValidationError("hrErrPayslip")
         money = lambda v: "{:,.2f}".format(v or 0)
-        _head(s, cfg, t("hrSlipTitle"))
+        _head(s, cfg, t("hrSlipTitle") + (" (%s)" % t("hrDraft") if doc == "payslipdraft" else ""))
+        if doc == "payslipdraft":
+            s.text(t("hrDraftNote"), 20, align="center")
         s.text("%s (%s)" % (p.get("EMP_NAME") or p["EMP_ID"], p["EMP_ID"]), 28, True)
         s.text(t("hrSlipPeriod", f=p["FROM_DATE"][8:10] + "/" + p["FROM_DATE"][5:7], to=p["TO_DATE"][8:10] + "/" + p["TO_DATE"][5:7] + "/" + p["TO_DATE"][:4]), 22)
         s.rule()
@@ -379,7 +395,7 @@ def render(doc, ref, width_px=576):
         s.row(t("hrSlipSign"), "", 22)
         s.text(" ", 40)
         s.text("........................................", 22, align="center")
-        return s.image(), p["EMP_ID"] + " " + p["PERIOD"]
+        return s.image(), p["EMP_ID"] + " " + p["PERIOD"] + (" draft" if doc == "payslipdraft" else "")
     if doc == "loc":                                      # update 156: a storage location label to stick on the shelf
         from .inventory import Location
         loc = Location.clean(ref)
@@ -551,7 +567,7 @@ def can_print(doc):
     from ..security import can
     return {"label": can("SV_SERVICE") or can("SV_MILLSTATUS"), "card": can("AD_CUSTOMER"),
             "receipt": can("SV_SERVICE") or can("SV_BSSTATUS"), "grade": can("SV_BSSTATUS"),
-            "test": can("AD_PRINTER", "edit"), "loc": can("IV_LIST"), "payslip": can("HR_PAY"),
+            "test": can("AD_PRINTER", "edit"), "loc": can("IV_LIST"), "payslip": can("HR_PAY"), "payslipdraft": can("HR_PAY"),
             "empcard": can("HR_EMP")}.get(doc, False)
 
 

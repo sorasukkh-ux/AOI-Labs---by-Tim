@@ -39,7 +39,7 @@ def employee_new():
     values = {"START_DATE": today_local().isoformat(), "PROBATION_DAYS": hr.PROBATION_DAYS, "SSO_FLG": True}
     if request.method == "POST":
         try:
-            emp = hr.add_employee(operating_branch(), request.form, _user())
+            emp = hr.add_employee(operating_branch(), request.form, _user(), _face())
         except ValidationError as error:
             flash_error(error)
             values = request.form
@@ -49,6 +49,12 @@ def employee_new():
             return redirect(url_for("hr.employee_view", emp_id=emp["EMP_ID"]))
     return render_template("hr/employee_form.html", emp=None, values=values, editable=True, docs=[],
                            doc_types=hr.DOC_TYPES, doc_keys=hr.DOC_KEYS)
+
+
+def _face():
+    """update 188: the worker's photo sent with the form (bytes, b'' when none)."""
+    photo = request.files.get("FACE_PHOTO")
+    return photo.read(hr.DOC_MAX_BYTES + 1) if photo and photo.filename else b""
 
 
 def _save_photo(emp):
@@ -73,7 +79,7 @@ def employee_view(emp_id):
         if not can(EMP, "edit"):
             abort(403)
         try:
-            emp = hr.update_employee(emp_id, operating_branch(), request.form, _user())
+            emp = hr.update_employee(emp_id, operating_branch(), request.form, _user(), _face())
         except ValidationError as error:
             flash_error(error)
             return render_template("hr/employee_form.html", emp=emp, values=request.form, editable=True,
@@ -92,6 +98,31 @@ def employee_line_unlink(emp_id):
     hr.line_unlink(emp_id, operating_branch())
     flash_ok("hrLineUnlinked")
     return redirect(url_for("hr.employee_view", emp_id=emp_id))
+
+
+@bp.route("/employees/<emp_id>/card")
+@require(EMP)
+def employee_card_page(emp_id):
+    """update 189: the colour employee card to print (colour printer, ID-card size) or save as PDF."""
+    emp = hr.employee(emp_id)
+    if not emp or emp["BRANCH_ID"] != operating_branch():
+        abort(404)
+    return render_template("hr/emp_card.html", emp=emp)
+
+
+@bp.route("/employees/<emp_id>/card.png")
+@require(EMP)
+def employee_card_png(emp_id):
+    from ..models import empcard
+    emp = hr.employee(emp_id)
+    if not emp or emp["BRANCH_ID"] != operating_branch():
+        abort(404)
+    resp = make_response(empcard.png(emp_id))
+    resp.headers["Content-Type"] = "image/png"
+    resp.headers["Cache-Control"] = "private, no-store"
+    if request.args.get("download"):
+        resp.headers["Content-Disposition"] = 'attachment; filename="card-%s.png"' % emp_id
+    return resp
 
 
 @bp.route("/employees/<emp_id>/card-line", methods=["POST"])

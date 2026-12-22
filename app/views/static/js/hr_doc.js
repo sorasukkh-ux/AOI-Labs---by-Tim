@@ -47,3 +47,19 @@
     }).catch(function () { show(""); show(text.server, true); });
   });
 })();
+
+/* update 188: preview of the worker's photo before saving */
+(function () {
+  var input = document.getElementById("hr-face-photo"), box = document.getElementById("hr-face-img");
+  if (!input || !box) { return; }
+  input.addEventListener("change", function () {
+    var f = input.files && input.files[0];
+    if (!f) { return; }
+    var img = document.createElement("img");
+    img.className = "hr-face"; img.id = "hr-face-img"; img.alt = "";
+    img.src = URL.createObjectURL(f);
+    var old = document.getElementById("hr-face-img");
+    var holder = old.parentNode.tagName === "A" ? old.parentNode : old;
+    holder.parentNode.replaceChild(img, holder);
+  });
+})();
