@@ -89,6 +89,11 @@ def receipt(title, orders_no, customer, date, lines, total, base=None, labels=No
             _text(left, size, weight, color, flex=3), _text(right, size, weight, color, flex=4, align="end")]}
 
     def item(name, kg, price, amount):
+        if not kg and price is None:                      # update 191: payslip rows - name and amount on one line
+            if not amount:
+                return _text(name, "xs", color=MUTED)     # a note (draft)
+            return {"type": "box", "layout": "horizontal", "spacing": "sm", "contents": [
+                _text(name, "sm", flex=5), _text(amount, "sm", flex=3, align="end")]}
         return {"type": "box", "layout": "vertical", "contents": [
             _text(name, "sm", "bold"),
             {"type": "box", "layout": "horizontal", "contents": [

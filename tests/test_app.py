@@ -8002,3 +8002,17 @@ class Update190(Base):
         self.assertTrue(push.call_args.args[1].startswith("(ร่าง)"))
         self.assertIn("ร่าง", json.dumps(push.call_args.kwargs["flex"], ensure_ascii=False))
         self.assertEqual(self.db("AOITS_PAYROLL"), [])
+
+
+class Update191(Base):
+    """Payslip LINE card: the label and the amount on the same line; the draft note alone."""
+
+    def test_rows(self):
+        from app.models import line_flex
+        with self.app.app_context():
+            card = line_flex.receipt("สลิป", "E0002", "ชื่อ", "16/12 - 31/12/2026",
+                                     [("ค่าแรง 2 วัน", "", None, "800.00"), ("ยังไม่ได้ยืนยันจ่าย", "", None, "")], "360.00")
+        rows = card["body"]["contents"][-3]["contents"]
+        self.assertEqual(rows[0]["layout"], "horizontal")
+        self.assertEqual([c["text"] for c in rows[0]["contents"]], ["ค่าแรง 2 วัน", "800.00"])
+        self.assertEqual((rows[1]["type"], rows[1]["text"]), ("text", "ยังไม่ได้ยืนยันจ่าย"))

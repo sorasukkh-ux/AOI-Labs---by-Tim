@@ -340,6 +340,11 @@ are kept in `AOITS_SYSLOG` (14 days), the checks in `AOITS_HEALTH` (7 days).
 customer's LINE when "Also send to the customer's LINE" is ticked (shown for customers linked to LINE); "Send to LINE
 only" sends without printing. The same public https address is needed as for the queue QR (update 47).
 
+## Payslip LINE card rows on one line (update 191, DB 1.90)
+
+The payslip card sent by LINE put each amount on the line under its label (receipt item layout). Payslip rows now show
+the label and the amount on the same line; the draft note is a small line of its own (no "-").
+
 ## Draft payslip: review, print, LINE (update 190, DB 1.90)
 
 Before a period is confirmed each worker card on Payroll has **ดูสลิป** (review page `/hr/payslip/draft/<id>?period=`),
