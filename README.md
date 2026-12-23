@@ -340,6 +340,12 @@ are kept in `AOITS_SYSLOG` (14 days), the checks in `AOITS_HEALTH` (7 days).
 customer's LINE when "Also send to the customer's LINE" is ticked (shown for customers linked to LINE); "Send to LINE
 only" sends without printing. The same public https address is needed as for the queue QR (update 47).
 
+## Two-step sign-in QR fix (update 195, DB 1.93)
+
+The authenticator address was longer than the page's QR can hold (106 bytes), so the page showed the text with the key
+instead of a QR. The address is now short (`otpauth://totp/AOI:<user>?secret=...&issuer=AOI`, 6 digits / 30 s are
+the defaults), the key text is not printed under the QR, and **สร้างรหัสใหม่** makes a new key.
+
 ## Security update (update 194, DB 1.93)
 
 - **Two-step sign-in (TOTP)**: 🔒 in the session bar -> `/account/2fa`: scan the QR with Google / Microsoft

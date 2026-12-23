@@ -114,6 +114,9 @@ def two_step():
     error = None
     if request.method == "POST":
         try:
+            if request.form.get("action") == "newkey":           # update 195: the key was seen by someone else
+                session.pop("tf_new", None)
+                return redirect(url_for("auth.two_step"))
             if request.form.get("action") == "off":
                 totp_disable(user["USER_ID"], request.form.get("password"), request.form.get("code"))
                 flash(t("tfOffDone"), "ok")

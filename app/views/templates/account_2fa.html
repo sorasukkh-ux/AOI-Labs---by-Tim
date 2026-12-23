@@ -23,7 +23,7 @@
     <li>{{ t('tfStep2') }}</li>
     <li>{{ t('tfStep3') }}</li>
   </ol>
-  <div class="od-qr" data-qr="{{ uri }}"></div>
+  <div class="od-qr" data-qr="{{ uri }}" data-qr-notext></div>
   <p class="cap-note tight">{{ t('tfManual') }} <code class="tf-secret">{{ secret }}</code></p>
   <form method="post" id="tf-on" class="mt14"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="on">
     <div class="field-row"><label class="field-label" for="tf-code">{{ t('tfCode') }}</label>
@@ -31,6 +31,8 @@
     <p class="login-error{% if error %} show{% endif %}" role="alert">{{ error or '' }}</p>
     <button class="action primary full" type="submit" id="tf-on-btn">{{ t('tfTurnOn') }}</button>
   </form>
+  <form method="post" class="mt6"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="newkey">
+    <button class="action small" type="submit" id="tf-newkey">&#128260; {{ t('tfNewKey') }}</button></form>
   {% endif %}
 </div>
 </div>

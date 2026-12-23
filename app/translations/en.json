@@ -3310,5 +3310,6 @@
  "bkNote": "AOI backs up every night at 23:00 and keeps 14 days (on the NUC). Download the newest file to a computer / Google Drive / USB at least once a week: if the NUC disk breaks, the files on it are lost too. The file holds private data (pay, ID cards): keep it safe.",
  "bkNone": "No backup yet",
  "bkDownload": "Download",
- "bkLink": "Backups (download)"
+ "bkLink": "Backups (download)",
+ "tfNewKey": "New key (if this key was photographed or shared)"
 }

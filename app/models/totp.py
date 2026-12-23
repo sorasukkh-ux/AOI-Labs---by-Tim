@@ -38,6 +38,6 @@ def verify(secret, code, last_counter=None, now=None):
     return None
 
 
-def uri(secret, user_id, issuer="AOI Labs"):
-    label = quote("%s:%s" % (issuer, user_id))
-    return "otpauth://totp/%s?secret=%s&issuer=%s&digits=%d&period=%d" % (label, secret, quote(issuer), DIGITS, STEP)
+def uri(secret, user_id, issuer="AOI"):
+    """Short (6 digits / 30 s are the defaults) so it fits the QR on the page (max 106 bytes)."""
+    return "otpauth://totp/%s?secret=%s&issuer=%s" % (quote("%s:%s" % (issuer, user_id)), secret, quote(issuer))

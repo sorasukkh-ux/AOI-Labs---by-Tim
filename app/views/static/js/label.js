@@ -51,7 +51,7 @@
       host.textContent = "";
       var box = el("div"); try { box.innerHTML = qrSvg(text); } catch (error) { box.textContent = ""; }
       if (box.firstChild) host.appendChild(box.firstChild);
-      host.appendChild(el("span", "", text));
+      if (!host.hasAttribute("data-qr-notext")) host.appendChild(el("span", "", text));   // update 195: not for secrets
     });
   }
   window.AOILabel = { render: renderLabel, scan: scan };

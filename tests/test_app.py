@@ -8195,3 +8195,19 @@ class Update194(Base):
             col("AOIMS_USER").delete_one({"USER_ID": "anan.t"})
             seed(log=lambda _m: None)
             self.assertIsNone(col("AOIMS_USER").find_one({"USER_ID": "anan.t"}))
+
+
+class Update195(Base):
+    """2FA page: the QR fits (short otpauth address), no secret text under it, a new key on request."""
+
+    def test_qr_and_new_key(self):
+        self.login("admin", "factory1")
+        page = self.text("/account/2fa")
+        uri = html.unescape(re.search(r'data-qr="([^"]+)" data-qr-notext', page).group(1))
+        self.assertLessEqual(len(uri.encode()), 106)
+        with self.client.session_transaction() as s:
+            old = s["tf_new"]
+        self.post("/account/2fa", {"action": "newkey"}, "/account/2fa")
+        self.text("/account/2fa")
+        with self.client.session_transaction() as s:
+            self.assertNotEqual(s["tf_new"], old)
