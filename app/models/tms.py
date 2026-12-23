@@ -284,11 +284,26 @@ def _line_stop(t, seq, kind):
 
 
 def live(branch_id):
-    """Running trips with their last position (for the live map)."""
-    out = []
+    """Running trips with their last position, and (update 197) every truck with a GPS box (for the live map)."""
+    out, boxed = [], set()
+    running = {t["VEH_ID"]: t for t in trips(branch_id, (RUNNING,))}
+    for v in vehicles(branch_id):
+        if not v.get("GPS_ID"):
+            continue
+        boxed.add(v["VEH_ID"])
+        t = running.get(v["VEH_ID"])
+        done = sum(1 for s in t["STOPS"] if s["STOP_STATUS"] == STOP_DONE) if t else 0
+        out.append({"id": t["TRIP_ID"] if t else None, "veh": v["VEH_ID"], "plate": v.get("PLATE"),
+                    "driver": (t or {}).get("DRIVER_NAME") or "", "lat": v.get("GPS_LAT"), "lng": v.get("GPS_LNG"),
+                    "time": to_local(v["GPS_TIME"]).strftime("%d/%m %H:%M") if v.get("GPS_TIME") else None,
+                    "speed": round(v.get("GPS_SPEED") or 0) if v.get("GPS_SPEED") is not None else None,
+                    "ign": v.get("GPS_IGN"), "gps": True,
+                    "stops": "%d/%d" % (done, len(t["STOPS"])) if t else "-", "km": round((t or {}).get("DIST_KM") or 0, 1)})
     for t in trips(branch_id, (RUNNING,)):
+        if t.get("VEH_ID") in boxed:
+            continue
         done = sum(1 for s in t["STOPS"] if s["STOP_STATUS"] == STOP_DONE)
-        out.append({"id": t["TRIP_ID"], "plate": t.get("PLATE"), "driver": t.get("DRIVER_NAME"), "lat": t.get("LAST_LAT"),
+        out.append({"id": t["TRIP_ID"], "veh": t.get("VEH_ID"), "gps": False, "ign": None, "plate": t.get("PLATE"), "driver": t.get("DRIVER_NAME"), "lat": t.get("LAST_LAT"),
                     "lng": t.get("LAST_LNG"), "time": to_local(t["LAST_TIME"]).strftime("%H:%M") if t.get("LAST_TIME") else None,
                     "speed": round((t.get("LAST_SPEED") or 0) * 3.6) if t.get("LAST_SPEED") is not None else None,
                     "stops": "%d/%d" % (done, len(t["STOPS"])), "km": round(t.get("DIST_KM") or 0, 1)})

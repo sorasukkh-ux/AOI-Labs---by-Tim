@@ -18,3 +18,4 @@ grader_scans/
 .venv/
 moisture.json
 moisture_queue/
+traccar/

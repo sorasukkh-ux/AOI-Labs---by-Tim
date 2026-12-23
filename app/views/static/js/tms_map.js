@@ -30,6 +30,8 @@
       if (!fitted && route && route.length > 1) { map.fitBounds(line.getBounds(), { padding: [20, 20] }); fitted = true; }
       else if (!fitted && last && last[0] !== null) { map.setView(last, 14); fitted = true; }
     }
+    var home = JSON.parse(el.getAttribute("data-home") || "null");      // update 197: the mill area of a truck
+    if (home) L.circle([home[0], home[1]], { radius: home[2], color: "#16a34a", weight: 2, fillOpacity: 0.08 }).addTo(map);
     draw(JSON.parse(el.getAttribute("data-route") || "[]"), JSON.parse(el.getAttribute("data-last") || "null"));
     if (el.getAttribute("data-live") === "1") {
       setInterval(function () { getJSON(el.getAttribute("data-route-url"), function (d) { draw(d.route, d.last); }); }, 30000);
@@ -43,14 +45,17 @@
       trucks.forEach(function (x) {
         if (x.lat === null || x.lat === undefined) return;
         var pos = [x.lat, x.lng]; pts.push(pos);
+        var key = x.id || x.veh;
         var label = "<b>" + x.plate + "</b><br>" + x.driver + "<br>" + (text.stops || "") + " " + x.stops + " · " + x.km + " km" +
           (x.time ? "<br>" + x.time : "") + (x.speed !== null ? " · " + x.speed + " km/h" : "") +
-          '<br><a href="' + el.getAttribute("data-trip-url").replace("TRIPID", x.id) + '">' + x.id + "</a>";
-        if (!marks[x.id]) {
-          marks[x.id] = L.circleMarker(pos, { radius: 10, color: "#fff", weight: 3, fillColor: "#dc2626", fillOpacity: 1 }).addTo(map)
+          (x.ign === true ? "<br>&#128273; ON" : (x.ign === false ? "<br>&#128273; OFF" : "")) +
+          (x.id ? '<br><a href="' + el.getAttribute("data-trip-url").replace("TRIPID", x.id) + '">' + x.id + "</a>"
+                : '<br><a href="' + el.getAttribute("data-veh-url").replace("VEHID", x.veh) + '">' + x.plate + "</a>");
+        if (!marks[key]) {
+          marks[key] = L.circleMarker(pos, { radius: 10, color: "#fff", weight: 3, fillColor: x.ign === false ? "#64748b" : "#dc2626", fillOpacity: 1 }).addTo(map)
             .bindTooltip(x.plate, { permanent: true, direction: "top", offset: [0, -10] });
         }
-        marks[x.id].setLatLng(pos).bindPopup(label);
+        marks[key].setLatLng(pos).bindPopup(label);
       });
       if (!fitted && pts.length) { map.fitBounds(L.latLngBounds(pts).pad(0.3), { maxZoom: 14 }); fitted = true; }
     }

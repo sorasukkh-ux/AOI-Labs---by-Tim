@@ -24,6 +24,7 @@
     <select name="VEH_TYPE"{% if not can_edit %} disabled{% endif %}>{% for k in veh_types %}<option value="{{ k }}"{% if v.VEH_TYPE == k %} selected{% endif %}>{{ t('tmType' ~ k) }}</option>{% endfor %}</select>
     <select name="ACTIVE"{% if not can_edit %} disabled{% endif %}><option value="1"{% if v.ACTIVE %} selected{% endif %}>{{ t('tmActive') }}</option><option value="0"{% if not v.ACTIVE %} selected{% endif %}>{{ t('tmInactive') }}</option></select>
     {% if can_edit %}<button class="action small" type="submit">{{ t('btnSave') }}</button>{% endif %}
+    <a class="action small" href="{{ url_for('tms.vehicle_view', veh_id=v.VEH_ID) }}" title="{{ t('gpsSettings') }}">&#128752;{% if v.GPS_ID %}&#9989;{% endif %}</a>
   </form>
   {% endfor %}
   {% if can_edit %}

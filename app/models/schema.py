@@ -21,6 +21,8 @@ COLLECTIONS = {
     "AOIMS_VEHICLE": [(["VEH_ID"], True), (["BRANCH_ID"], False)],                      # update 193: TMS
     "AOITS_TRIP": [(["TRIP_ID"], True), (["BRANCH_ID", "TRIP_STATUS"], False)],
     "AOITS_TRIPPOS": [(["TRIP_ID", "POS_TIME"], False)],
+    "AOITS_VEHPOS": [(["VEH_ID", "POS_TIME"], False), (["POS_TIME"], False)],              # update 197: GPS boxes
+    "AOITS_VEHALERT": [(["BRANCH_ID", "ALERT_TIME"], False)],
     "AOIMS_MENU": [(["MENU_CODE"], True)],
     "AOIMS_LINEMSG": [(["MSG_ID"], True)],
     "AOIMS_PRINTER": [(["PRINTER_ID"], True), (["BRANCH_ID"], False)],          # update 141

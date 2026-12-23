@@ -8,8 +8,9 @@
   var info = document.getElementById("tm-gps"), last = null, lastSent = 0, lock = null;
   document.querySelectorAll("input[data-public-base]").forEach(function (i) { i.value = window.location.origin; });
   function say(t, bad) { if (info) { info.textContent = t; info.className = "notice " + (bad ? "warn" : "ok"); } }
+  var truckGps = box.getAttribute("data-truck-gps") === "1";   // update 197: the truck's own GPS box tracks it
   function send(force) {
-    if (!last || status !== "R") return;
+    if (!last || status !== "R" || truckGps) return;
     var now = Date.now();
     if (!force && now - lastSent < 30000) return;
     lastSent = now;
@@ -32,7 +33,7 @@
     send(false);
   }, function (err) { say(err.code === 1 ? (text.denied || "") : (text.noGps || ""), true); },
      { enableHighAccuracy: true, maximumAge: 15000, timeout: 30000 });
-  if (status === "R") {
+  if (status === "R" && !truckGps) {
     keepAwake();
     setInterval(function () { send(false); }, 30000);
     document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") { keepAwake(); send(true); } });

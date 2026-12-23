@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head %}
+{% block head %}<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">{% endblock %}
+{% block content %}
+{# update 197: one truck - its GPS box, the route of a day, alerts and their settings #}
+<div id="tab-tms-veh">
+{{ page_head('🚚 ' ~ v.PLATE ~ (' · ' ~ v.VEH_NAME if v.VEH_NAME else ''), url_for('tms.trips') ~ '#tm-vehicles') }}
+<div class="card mb14">
+  {% if v.GPS_ID %}
+  <p class="hr-meta">&#128752; {{ t('gpsBox') }} {{ v.GPS_ID }}{% if v.GPS_TIME %} · {{ t('tmLastSeen') }} {{ fmt_datetime(v.GPS_TIME) }}{% endif %}{% if v.GPS_IGN is not none %} · {{ t('gpsIgnOn') if v.GPS_IGN else t('gpsIgnOff') }}{% endif %}{% if v.GPS_SPEED is not none %} · {{ v.GPS_SPEED|num(0) }} km/h{% endif %}{% if v.GPS_POWER is not none %} · {{ v.GPS_POWER|num(1) }} V{% endif %}</p>
+  <form method="get" class="row-inline"><input type="date" name="day" value="{{ day }}" aria-label="{{ t('gpsDay') }}"><button class="action small" type="submit">{{ t('gpsShowDay') }}</button></form>
+  <div id="tm-map" class="tm-map" data-route-url="{{ url_for('tms.vehicle_route', veh_id=v.VEH_ID) }}" data-route="{{ route|tojson }}"
+       data-last="{{ [v.GPS_LAT, v.GPS_LNG]|tojson if v.GPS_LAT is not none else 'null' }}" data-live="1"
+       data-home="{{ [v.HOME_LAT, v.HOME_LNG, v.HOME_RADIUS]|tojson if v.HOME_LAT is not none and v.HOME_RADIUS else 'null' }}"></div>
+  {% else %}<p class="notice warn">{{ t('gpsNoBox') }}</p>{% endif %}
+  {% if not gps_ready %}<p class="notice warn">{{ t('gpsNotReady') }}</p>{% endif %}
+</div>
+
+<form method="post" class="card mb14" id="gps-settings"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <p class="card-title">&#9881;&#65039; {{ t('gpsSettings') }}</p>
+  <fieldset class="plain"{% if not can_edit %} disabled{% endif %}>
+  <div class="field-row"><label class="field-label" for="gps-id">{{ t('gpsId') }}</label>
+    <input type="text" id="gps-id" name="GPS_ID" value="{{ v.GPS_ID or '' }}" inputmode="numeric" maxlength="20" placeholder="{{ t('gpsIdPh') }}"></div>
+  <div class="two-col field-row">
+    <div><label class="field-label" for="gps-wf">{{ t('gpsWorkFrom') }}</label><input type="time" id="gps-wf" name="WORK_FROM" value="{{ v.WORK_FROM or '' }}"></div>
+    <div><label class="field-label" for="gps-wt">{{ t('gpsWorkTo') }}</label><input type="time" id="gps-wt" name="WORK_TO" value="{{ v.WORK_TO or '' }}"></div>
+  </div>
+  <div class="two-col field-row">
+    <div><label class="field-label" for="gps-sp">{{ t('gpsSpeed') }}</label><input type="number" id="gps-sp" name="SPEED_LIMIT" value="{{ v.SPEED_LIMIT|int if v.SPEED_LIMIT else '' }}" min="0" max="200"></div>
+    <div><label class="field-label" for="gps-rad">{{ t('gpsRadius') }}</label><input type="number" id="gps-rad" name="HOME_RADIUS" value="{{ v.HOME_RADIUS|int if v.HOME_RADIUS else '' }}" min="0" max="100000" placeholder="500"></div>
+  </div>
+  <div class="two-col field-row">
+    <div><label class="field-label" for="gps-hlat">{{ t('gpsHomeLat') }}</label><input type="text" id="gps-hlat" name="HOME_LAT" value="{{ v.HOME_LAT if v.HOME_LAT is not none else '' }}" inputmode="decimal"></div>
+    <div><label class="field-label" for="gps-hlng">{{ t('gpsHomeLng') }}</label><input type="text" id="gps-hlng" name="HOME_LNG" value="{{ v.HOME_LNG if v.HOME_LNG is not none else '' }}" inputmode="decimal"></div>
+  </div>
+  {% if v.GPS_LAT is not none %}<label class="checkline field-row"><input type="checkbox" name="HOME_FROM_TRUCK" value="1"><span>{{ t('gpsHomeFromTruck') }}</span></label>{% endif %}
+  <p class="cap-note tight">{{ t('gpsSettingsNote') }}</p>
+  {% if can_edit %}<button class="action primary full" type="submit" id="gps-save">{{ t('btnSave') }}</button>{% endif %}
+  </fieldset>
+</form>
+
+<div class="card mb14" id="gps-line">
+  <p class="card-title">&#128276; {{ t('gpsAlertsLine') }}</p>
+  {% if my_line %}<p class="notice ok">&#9989; {{ t('gpsMyLineOn') }}</p>
+  {% elif my_line_qr %}<p class="cap-note tight">{{ t('gpsMyLineHow') }}</p><div class="od-qr" data-qr="{{ my_line_qr }}" data-qr-notext></div>
+  {% else %}<p class="cap-note tight">{{ t('lnNotConfigured') }}</p>{% endif %}
+</div>
+
+<p class="card-title sub">{{ t('gpsAlerts') }}</p>
+{% for a in alerts %}<div class="card tm-stop"><b>{{ fmt_datetime(a.ALERT_TIME) }}</b> · {{ t('gpsKind_' ~ a.KIND) }}<p class="hr-meta tm-alert-text">{{ a.TEXT }}</p></div>
+{% else %}<p class="hint">{{ t('gpsNoAlerts') }}</p>{% endfor %}
+</div>
+{% endblock %}
+{% block scripts %}<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="" defer></script>
+<script src="{{ url_for('static', filename='js/tms_map.js') }}" defer></script>{% endblock %}

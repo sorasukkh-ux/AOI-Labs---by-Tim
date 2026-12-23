@@ -128,6 +128,48 @@ if [ "${1:-}" = "install-service" ]; then
         echo "   the model could not be downloaded (tail /tmp/aoi-ollama.log); photos use the AI key + internet for now"; fi
     fi
   fi
+  # update 197: GPS boxes in the trucks - Traccar (free GPS server) in Docker; AOI_TRACCAR=1 in .env turns it on.
+  # The box sends to port 5027 (Teltonika; forward it on the router to this machine), the Traccar Client phone app to
+  # 5055; Traccar forwards every position / event to AOI with the secret AOI_GPS_KEY. Web page: http://<this machine>:8082
+  if grep -q '^AOI_TRACCAR=1' .env 2>/dev/null && command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
+    if ! grep -q '^AOI_GPS_KEY=.\+' .env; then
+      sed -i '/^AOI_GPS_KEY=/d' .env; echo "AOI_GPS_KEY=$("$PY" -c 'import secrets; print(secrets.token_urlsafe(24))')" >> .env
+    fi
+    GPS_KEY=$(grep '^AOI_GPS_KEY=' .env | cut -d= -f2-)
+    AOI_PORT=$(grep -E '^AOI_PORT=' .env 2>/dev/null | cut -d= -f2 || true); AOI_PORT=${AOI_PORT:-5000}
+    mkdir -p traccar/conf traccar/data traccar/logs
+    cat > traccar/conf/traccar.xml <<XML
+<?xml version='1.0' encoding='UTF-8'?>
+<!DOCTYPE properties SYSTEM 'http://java.sun.com/dtd/properties.dtd'>
+<properties>
+    <entry key='database.driver'>org.h2.Driver</entry>
+    <entry key='database.url'>jdbc:h2:./data/database</entry>
+    <entry key='database.user'>sa</entry>
+    <entry key='database.password'></entry>
+    <entry key='protocols.enable'>teltonika,osmand</entry>
+    <entry key='teltonika.port'>5027</entry>
+    <entry key='osmand.port'>5055</entry>
+    <entry key='web.port'>8082</entry>
+    <entry key='forward.enable'>true</entry>
+    <entry key='forward.type'>json</entry>
+    <entry key='forward.url'>http://127.0.0.1:${AOI_PORT}/api/v1/gps/position</entry>
+    <entry key='forward.header'>X-AOI-GPS-Key: ${GPS_KEY}</entry>
+    <entry key='forward.retry.enable'>true</entry>
+    <entry key='event.forward.enable'>true</entry>
+    <entry key='event.forward.url'>http://127.0.0.1:${AOI_PORT}/api/v1/gps/event</entry>
+    <entry key='event.forward.header'>X-AOI-GPS-Key: ${GPS_KEY}</entry>
+</properties>
+XML
+    chmod 600 traccar/conf/traccar.xml
+    echo "== GPS server (Traccar in Docker, container aoi-traccar): box port 5027, phone app 5055, web http://$(hostname -I | awk '{print $1}'):8082"
+    docker rm -f aoi-traccar >/dev/null 2>&1 || true
+    docker run -d --name aoi-traccar --restart unless-stopped --network host \
+      -v "$(pwd)/traccar/conf/traccar.xml:/opt/traccar/conf/traccar.xml:ro" -v "$(pwd)/traccar/data:/opt/traccar/data" \
+      -v "$(pwd)/traccar/logs:/opt/traccar/logs" traccar/traccar:latest >/dev/null \
+      && echo "   started (first time: open the web page, create the Traccar admin account, add the box with its IMEI)" \
+      || echo "   Traccar could not be started (docker logs aoi-traccar)"
+    command -v ufw >/dev/null 2>&1 && sudo ufw status 2>/dev/null | grep -q active && sudo ufw allow 5027/tcp >/dev/null 2>&1 || true
+  fi
   sudo tee /etc/systemd/system/aoi.service >/dev/null <<UNIT
 [Unit]
 Description=AOI Labs server

@@ -5,14 +5,14 @@
 <div id="tab-tms-live">
 {{ page_head(t('tmLiveMap'), url_for('tms.trips')) }}
 <div class="card mb14">
-  <div id="tm-live-map" class="tm-map tm-map-big" data-url="{{ url_for('tms.live_json') }}" data-trip-url="{{ url_for('tms.trip_view', trip_id='TRIPID') }}"
+  <div id="tm-live-map" class="tm-map tm-map-big" data-url="{{ url_for('tms.live_json') }}" data-trip-url="{{ url_for('tms.trip_view', trip_id='TRIPID') }}" data-veh-url="{{ url_for('tms.vehicle_view', veh_id='VEHID') }}"
        data-trucks="{{ trucks|tojson }}" data-text='{{ {"stops": t("tmStops"), "noPos": t("tmNoPos")}|tojson }}'></div>
   <p class="cap-note tight">{{ t('tmLiveNote') }}</p>
 </div>
 <div id="tm-live-list">
 {% for x in trucks %}
-<a class="card hr-row" href="{{ url_for('tms.trip_view', trip_id=x.id) }}"><div class="hr-row-main"><b>{{ x.plate }}</b> · {{ x.driver }}
-  <span class="hr-meta">{{ x.id }} · {{ t('tmStops') }} {{ x.stops }} · {{ x.km }} km{% if x.time %} · {{ x.time }}{% endif %}{% if x.speed is not none %} · {{ x.speed }} km/h{% endif %}</span></div></a>
+<a class="card hr-row" href="{{ url_for('tms.trip_view', trip_id=x.id) if x.id else url_for('tms.vehicle_view', veh_id=x.veh) }}"><div class="hr-row-main"><b>{{ x.plate }}</b>{% if x.gps %} &#128752;{% endif %}{% if x.driver %} · {{ x.driver }}{% endif %}
+  <span class="hr-meta">{% if x.id %}{{ x.id }} · {{ t('tmStops') }} {{ x.stops }} · {{ x.km }} km{% else %}{{ t('gpsNoTrip') }}{% endif %}{% if x.ign is not none %} · {{ t('gpsIgnOn') if x.ign else t('gpsIgnOff') }}{% endif %}{% if x.time %} · {{ x.time }}{% endif %}{% if x.speed is not none %} · {{ x.speed }} km/h{% endif %}</span></div></a>
 {% else %}<p class="hint">{{ t('tmNoRunning') }}</p>{% endfor %}
 </div>
 </div>

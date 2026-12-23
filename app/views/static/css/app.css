@@ -2046,7 +2046,7 @@ tr.bd-today td { background: #fdf2f8; }
 /* update 193: TMS */
 .tm-map { height: 320px; border-radius: 12px; overflow: hidden; margin: 8px 0; background: #e8eef5; }
 .tm-map-big { height: 60vh; min-height: 360px; }
-.tm-veh-row { display: grid; grid-template-columns: 1.1fr 1.2fr 1fr 0.9fr auto; gap: 6px; margin-bottom: 6px; align-items: center; }
+.tm-veh-row { display: grid; grid-template-columns: 1.1fr 1.2fr 1fr 0.9fr auto auto; gap: 6px; margin-bottom: 6px; align-items: center; }
 @media (max-width: 560px) { .tm-veh-row { grid-template-columns: 1fr 1fr; } }
 .tm-cand { align-items: flex-start; padding: 8px 0; border-bottom: 1px solid var(--border); }
 .tm-stop { margin-bottom: 8px; }
@@ -2065,3 +2065,4 @@ body.tm-driver { max-width: 520px; }
 .session-acts { display: flex; gap: 6px; align-items: center; }
 .tf-steps { font-size: 13px; padding-left: 20px; }
 .tf-secret { font-size: 12px; overflow-wrap: anywhere; }
+.tm-alert-text { white-space: pre-line; overflow-wrap: anywhere; }

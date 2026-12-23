@@ -25,7 +25,7 @@ from . import notify, phone
 from ..timeutil import now_utc
 
 LOG = "AOILOG_LINE"
-LINK_RE = re.compile(r"\bLINK\s*(ML-\d{8}-\d{4}|C\d{9}|E\d{4,6})-([0-9a-f]{6})\b", re.I)   # update 182: E = employee
+LINK_RE = re.compile(r"\bLINK\s*(ML-\d{8}-\d{4}|C\d{9}|E\d{4,6}|USR-[A-Za-z0-9._]{2,40})-([0-9a-f]{6})\b", re.I)   # 197: USR = AOI user (alerts)   # update 182: E = employee
 RESEND_DAYS = 3
 
 
@@ -162,6 +162,15 @@ def answer_text(user_id, text):
     match = LINK_RE.search(text or "")
     if match:
         ord_id, code = match.group(1).upper(), match.group(2).lower()
+        if ord_id.startswith("USR-"):                 # update 197: an AOI user links LINE for the truck alerts
+            from .user import User
+            uid = match.group(1)[4:].lower()
+            user = User.find(uid)
+            if not user or not hmac.compare_digest(code, check_code("USR-" + uid)):
+                return _m("LN_BAD_TICKET"), "bad_ticket", None
+            col(User.COL).update_one({"USER_ID": user["USER_ID"]}, {"$set": {"LINE_USER_ID": user_id, "LINE_LINK_DATE": now_utc()}})
+            from ..i18n import t_in
+            return t_in("th", "gpsUserLinked").replace("{name}", user.get("USER_NAME") or uid), "linked_user", None
         if ord_id.startswith("E"):                    # update 182: an employee links LINE for the payslips
             from . import hr
             emp = hr.employee(ord_id)

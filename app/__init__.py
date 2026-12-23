@@ -140,7 +140,7 @@ def create_app(overrides=None):
     @app.before_request
     def protect_forms():
         # the device API is used by machines with their own device key, not by a signed-in browser
-        if request.endpoint != "static" and request.blueprint not in ("device_api", "line_api", "tms_drv"):
+        if request.endpoint != "static" and request.blueprint not in ("device_api", "line_api", "tms_drv", "gps_api"):
             security.check_csrf()
 
     @app.after_request

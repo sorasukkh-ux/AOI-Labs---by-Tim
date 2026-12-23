@@ -8,6 +8,7 @@ from .common import flash_error, flash_ok
 
 bp = Blueprint("tms", __name__, url_prefix="/tms")
 drv = Blueprint("tms_drv", __name__, url_prefix="/drv")          # the driver: key in the link, no CSRF (like line_api)
+gps_api = Blueprint("gps_api", __name__, url_prefix="/api/v1/gps")  # update 197: Traccar forwards here (key header, no CSRF)
 MENU = "SV_TMS"
 # Leaflet (map) from unpkg, OpenStreetMap tiles: only the map pages allow them
 MAP_CSP = ("default-src 'self'; img-src 'self' data: https://tile.openstreetmap.org; frame-ancestors 'self'; form-action 'self'; "
@@ -166,7 +167,8 @@ def _trip_or_404(trip_id):
 @drv.route("/<trip_id>")
 def page(trip_id):
     t = _trip_or_404(trip_id)
-    resp = make_response(render_template("tms/driver.html", tr=t, key=t["DRIVER_KEY"]))
+    veh = tms.vehicle(t.get("VEH_ID") or "") or {}
+    resp = make_response(render_template("tms/driver.html", tr=t, key=t["DRIVER_KEY"], truck_gps=bool(veh.get("GPS_ID"))))
     resp.headers["Referrer-Policy"] = "no-referrer"
     return resp
 
@@ -207,3 +209,63 @@ def end(trip_id):
     t = _trip_or_404(trip_id)
     tms.end_trip(t)
     return redirect(url_for("tms_drv.page", trip_id=trip_id, k=t["DRIVER_KEY"]))
+
+
+# ---------- update 197: GPS boxes (Traccar) ----------
+@gps_api.route("/position", methods=["POST"])
+def gps_position():
+    from ..models import gps
+    if not gps.key_ok(request.headers.get("X-AOI-GPS-Key")):
+        abort(403)
+    gps.ingest_position(request.get_json(silent=True) or {})
+    return jsonify({"ok": True})
+
+
+@gps_api.route("/event", methods=["POST"])
+def gps_event():
+    from ..models import gps
+    if not gps.key_ok(request.headers.get("X-AOI-GPS-Key")):
+        abort(403)
+    gps.ingest_event(request.get_json(silent=True) or {})
+    return jsonify({"ok": True})
+
+
+@bp.route("/vehicle/<veh_id>", methods=["GET", "POST"])
+@require(MENU)
+def vehicle_view(veh_id):
+    from ..models import gps
+    from ..timeutil import today_local
+    from datetime import date
+    v = tms.vehicle(veh_id)
+    if not v or v["BRANCH_ID"] != operating_branch():
+        abort(404)
+    if request.method == "POST":
+        if not can(MENU, "edit"):
+            abort(403)
+        try:
+            gps.save_settings(operating_branch(), veh_id, request.form)
+            flash_ok("tmVehSaved")
+        except ValidationError as error:
+            flash_error(error)
+        return redirect(url_for("tms.vehicle_view", veh_id=veh_id))
+    try:
+        day = date.fromisoformat(request.args.get("day") or "")
+    except ValueError:
+        day = today_local()
+    me = current_user()
+    return _map_page(render_template("tms/vehicle.html", v=v, day=day.isoformat(), route=gps.day_route(veh_id, day),
+                                     alerts=gps.alerts(operating_branch(), veh_id), can_edit=can(MENU, "edit"),
+                                     gps_ready=bool(gps.key()), my_line=bool(me.get("LINE_USER_ID")),
+                                     my_line_qr=gps.link_user_line(me["USER_ID"]) if not me.get("LINE_USER_ID") else None))
+
+
+@bp.route("/vehicle/<veh_id>/route.json")
+@require(MENU)
+def vehicle_route(veh_id):
+    from ..models import gps
+    from ..timeutil import today_local
+    v = tms.vehicle(veh_id)
+    if not v or v["BRANCH_ID"] != operating_branch():
+        abort(404)
+    return jsonify({"route": gps.day_route(veh_id, today_local()),
+                    "last": [v.get("GPS_LAT"), v.get("GPS_LNG")] if v.get("GPS_LAT") is not None else None, "status": "R"})

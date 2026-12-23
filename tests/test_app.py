@@ -8222,3 +8222,74 @@ class Update196(Base):
         self.assertEqual(r.headers["Referrer-Policy"], "strict-origin-when-cross-origin")
         self.assertEqual(self.client.get("/").headers["Referrer-Policy"], "same-origin")
         self.assertIn("referrerPolicy", self.text("/static/js/tms_map.js"))
+
+
+class Update197(Base):
+    """GPS boxes through Traccar: forwarded positions / events with the key, truck state, history, trip feed,
+    alerts (engine on after hours, left the mill area, speeding, power cut) to linked users' LINE, settings page."""
+
+    def _setup(self):
+        from app.models import tms
+        self.login("admin", "factory1")
+        self.post("/tms", {"PLATE": "ทด123456", "VEH_TYPE": "6W"}, "/tms")
+        self.post("/tms/vehicle/V001", {"GPS_ID": "350612345678901", "WORK_FROM": "06:00", "WORK_TO": "19:00", "SPEED_LIMIT": "80",
+                                        "HOME_LAT": "16.4400", "HOME_LNG": "102.8300", "HOME_RADIUS": "500"}, "/tms/vehicle/V001")
+
+    def _pos(self, lat, lng, knots=0, ign=True, when="2026-12-23T03:00:00Z", key="k1", **attrs):
+        a = {"ignition": ign}
+        a.update(attrs)
+        return self.client.post("/api/v1/gps/position", json={"device": {"uniqueId": "350612345678901", "name": "x"},
+                                "position": {"latitude": lat, "longitude": lng, "speed": knots, "fixTime": when, "valid": True, "attributes": a}},
+                                headers={"X-AOI-GPS-Key": key})
+
+    def test_positions_and_alerts(self):
+        self._setup()
+        v = self.db("AOIMS_VEHICLE")[0]
+        self.assertEqual((v["GPS_ID"], v["HOME_RADIUS"], v["SPEED_LIMIT"]), ("350612345678901", 500.0, 80.0))
+        with mock.patch.dict(os.environ, {"AOI_GPS_KEY": "k1", "AOI_LINE_CHANNEL_TOKEN": "tok"}), \
+                mock.patch("app.models.notify._push", return_value=None) as push:
+            with self.app.app_context():
+                col("AOIMS_USER").update_one({"USER_ID": "admin"}, {"$set": {"LINE_USER_ID": "U" + "c" * 32}})
+            self.assertEqual(self._pos(16.44, 102.83, key="bad").status_code, 403)
+            self._pos(16.44, 102.83, ign=False, when="2026-12-22T15:00:00Z")          # 22:00 local, engine off
+            self._pos(16.44, 102.83, ign=True, when="2026-12-22T15:05:00Z")           # engine on after hours
+            self.assertIn("ติดเครื่องนอกเวลา", push.call_args.args[1])
+            self._pos(16.50, 102.90, knots=50, when="2026-12-23T03:00:00Z")            # 92 km/h outside the mill area
+            texts = [c.args[1] for c in push.call_args_list]
+            self.assertTrue(any("ออกนอกพื้นที่" in x for x in texts))
+            self.assertTrue(any("ขับเร็ว 92 km/h" in x for x in texts))
+            self.client.post("/api/v1/gps/event", json={"event": {"type": "alarm", "attributes": {"alarm": "powerCut"}},
+                             "device": {"uniqueId": "350612345678901"}, "position": {"latitude": 16.5, "longitude": 102.9}},
+                             headers={"X-AOI-GPS-Key": "k1"})
+            self.assertIn("ตัดไฟ", push.call_args.args[1])
+            n = push.call_count
+            self._pos(16.51, 102.91, knots=50, when="2026-12-23T03:01:00Z")           # same kinds again: not repeated
+            self.assertEqual(push.call_count, n)
+        v = self.db("AOIMS_VEHICLE")[0]
+        self.assertEqual((v["GPS_IGN"], round(v["GPS_SPEED"])), (True, 93))
+        self.assertEqual(len(self.db("AOITS_VEHPOS")), 4)
+        self.assertEqual(len(self.db("AOITS_VEHALERT")), 4)
+        live = self.client.get("/tms/live.json").get_json()["trucks"]
+        self.assertEqual((live[0]["plate"], live[0]["gps"]), ("ทด123456", True))
+        page = self.text("/tms/vehicle/V001")
+        self.assertIn("ขับเร็วเกิน", page)
+        self.assertIn('data-home="[16.44, 102.83, 500.0]"', page)
+
+    def test_trip_fed_by_box_and_user_link(self):
+        from app.models import line_link, tms
+        self._setup()
+        self.post("/tms/new", {"VEH_ID": "V001", "DRIVER_NAME": "สมชาย", "EXTRA_STOPS": "บ้านทุ่ม"}, "/tms/new")
+        trip = self.db("AOITS_TRIP")[0]
+        self.client.post("/drv/%s/start" % trip["TRIP_ID"], data={"k": trip["DRIVER_KEY"]})
+        self.assertIn("กล่อง GPS ติดตามอัตโนมัติ", self.client.get("/drv/%s?k=%s" % (trip["TRIP_ID"], trip["DRIVER_KEY"])).get_data(as_text=True))
+        with mock.patch.dict(os.environ, {"AOI_GPS_KEY": "k1"}):
+            self._pos(16.44, 102.83)
+        self.assertEqual(len(self.db("AOITS_TRIPPOS")), 1)
+        with mock.patch.dict(os.environ, {"AOI_LINE_OA_ID": "@783ycdvd"}):
+            page = self.text("/tms/vehicle/V001")
+            self.assertIn("LINK%20USR-admin-", page)
+            with self.app.app_context():
+                code = line_link.check_code("USR-admin")
+                reply, result, _ = line_link.answer_text("U" + "d" * 32, "LINK USR-admin-" + code)
+        self.assertEqual(result, "linked_user")
+        self.assertEqual([u for u in self.db("AOIMS_USER") if u["USER_ID"] == "admin"][0]["LINE_USER_ID"], "U" + "d" * 32)

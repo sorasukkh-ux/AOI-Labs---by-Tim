@@ -340,6 +340,21 @@ are kept in `AOITS_SYSLOG` (14 days), the checks in `AOITS_HEALTH` (7 days).
 customer's LINE when "Also send to the customer's LINE" is ticked (shown for customers linked to LINE); "Send to LINE
 only" sends without printing. The same public https address is needed as for the queue QR (update 47).
 
+## GPS boxes in the trucks via Traccar (update 197, DB 1.94)
+
+- **Server**: `AOI_TRACCAR=1` in `.env`, then `bash start.sh install-service` -> Traccar in Docker (container
+  `aoi-traccar`, host network, H2 database in `traccar/`), protocols Teltonika (5027) and OsmAnd (5055, the free
+  Traccar Client phone app - for testing without a box). Web page `http://<NUC>:8082`. Traccar forwards JSON positions
+  and events to `POST /api/v1/gps/position|event` with `X-AOI-GPS-Key: $AOI_GPS_KEY` (made by start.sh).
+- **Router**: forward TCP 5027 to the NUC (192.168.0.139); the box is configured (Teltonika Configurator / SMS) with
+  the mill's public IP or a dynamic DNS name and port 5027.
+- **AOI**: TMS > truck 🛰️ page: IMEI (GPS_ID), working hours, speed limit, mill point + radius (or "use the truck's
+  position now"), the day's route, alerts. AOITS_VEHPOS (all positions, 180 days), AOITS_VEHALERT. Alerts by LINE to
+  users who scanned "receive alerts by LINE" (LINK USR-<user>-<check>; AOIMS_USER.LINE_USER_ID): engine on outside
+  working hours, left the mill area with no running trip, speeding, power cut / low battery, tampering / jamming,
+  SOS, box offline (not repeated within 30 minutes per kind). A running trip of a truck with a box is fed by the box;
+  the driver's page then does not track the phone. Live map shows every truck with a box (grey = engine off).
+
 ## Map tiles: Referer for OpenStreetMap (update 196, DB 1.93)
 
 OpenStreetMap answered every tile with 403 "Access blocked": AOI sends `Referrer-Policy: same-origin`, so the

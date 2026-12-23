@@ -2,7 +2,7 @@
 <html lang="th"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
 <title>{{ t('tmDriverTitle') }} {{ tr.TRIP_ID }}</title><link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}"></head>
 <body class="tm-driver">
-<div id="tm-drv" data-pos-url="{{ url_for('tms_drv.position', trip_id=tr.TRIP_ID, k=key) }}" data-status="{{ tr.TRIP_STATUS }}"
+<div id="tm-drv" data-truck-gps="{{ '1' if truck_gps else '0' }}" data-pos-url="{{ url_for('tms_drv.position', trip_id=tr.TRIP_ID, k=key) }}" data-status="{{ tr.TRIP_STATUS }}"
      data-text='{{ {"sending": t("tmGpsSending"), "sent": t("tmGpsSent"), "denied": t("tmGpsDenied"), "noGps": t("tmGpsNone"), "keepOpen": t("tmKeepOpen")}|tojson }}'>
   <img class="tm-drv-logo" src="{{ url_for('static', filename='img/logo.png') }}" alt="AOI">
   <p class="card-title">&#128666; {{ tr.PLATE }} · {{ tr.TRIP_ID }}</p>
@@ -11,6 +11,8 @@
   <form method="post" action="{{ url_for('tms_drv.start', trip_id=tr.TRIP_ID) }}"><input type="hidden" name="k" value="{{ key }}"><input type="hidden" name="PUBLIC_BASE" value="" data-public-base>
     <button class="action primary full tm-big" type="submit" id="tm-start">&#9654;&#65039; {{ t('tmStartTrip') }}</button></form>
   <p class="cap-note">{{ t('tmStartNote') }}</p>
+  {% elif tr.TRIP_STATUS == 'R' and truck_gps %}
+  <p class="notice ok">&#128752; {{ t('tmTruckGps') }}</p>
   {% elif tr.TRIP_STATUS == 'R' %}
   <p class="notice ok" id="tm-gps" role="status">{{ t('tmGpsSending') }}</p>
   <p class="cap-note">{{ t('tmKeepOpen') }}</p>
