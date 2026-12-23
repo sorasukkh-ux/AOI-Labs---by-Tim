@@ -70,6 +70,7 @@ MENUS = [  # MENU_CODE, MENU_NAME, MENU_GROUP, MENU_SUBGROUP, MENU_SEQ
     ("SV_SERVICE", "Customer Service", "SV", "", 1),
     ("SV_PRICE", "Current Services", "SV", "", 3), ("SV_MILLSTATUS", "Milling Order List", "SV", "", 4),
     ("SV_BSSTATUS", "Buying/Selling Order List", "SV", "", 5),
+    ("SV_TMS", "Delivery / TMS", "SV", "", 6),                    # update 193
     ("IV_LIST", "Inventory List", "IV", "", 1), ("IV_HISTORY", "Inventory Historical", "IV", "", 2),
     ("IV_DASHBOARD", "Inventory Dashboard", "IV", "", 3),
     ("FN_PRICING", "Pricing Maintenance", "FN", "", 1), ("FN_MARGIN", "Margin Maintenance", "FN", "", 2),
@@ -97,10 +98,10 @@ ROLE_AUTH = {
                 "AD_MILLANALYSIS": "v", "AD_LINEMSG": "ve", "AD_PRINTER": "ve", "IV_LIST": "vced", "IV_HISTORY": "v", "IV_DASHBOARD": "v", "FN_PRICING": "vea",
                 "FN_MARGIN": "ve", "FN_ACCOUNT": "v", "FN_MARKETING": "ve", "FN_INVEST": "vce", "AD_CUSTOMER": "vced", "AD_MILLTIME": "ve",
                 "AD_MILLPROD": "ve", "AD_USER": "v", "AT_AI": "vc", "AT_HARDWARE": "vcea", "AT_ELECTRIC": "vcea",
-                "AT_MACHINE": "v", "AT_SCADA": "v", "HR_EMP": "vce", "HR_ATTEND": "vce", "HR_PAY": "vcead"},
+                "AT_MACHINE": "v", "AT_SCADA": "v", "HR_EMP": "vce", "HR_ATTEND": "vce", "HR_PAY": "vcead", "SV_TMS": "vced"},
     "OPERATOR": {"SV_SERVICE": "vce", "SV_PRICE": "v", "SV_MILLSTATUS": "ve", "SV_BSSTATUS": "ve",
                  "IV_LIST": "vce", "IV_HISTORY": "v", "AD_CUSTOMER": "vce", "AT_HARDWARE": "ve", "AT_ELECTRIC": "vc",
-                 "AT_MACHINE": "v", "AT_SCADA": "v"},
+                 "AT_MACHINE": "v", "AT_SCADA": "v", "SV_TMS": "vce"},
     "ACCOUNT": {"SV_PRICE": "v", "SV_BSSTATUS": "ve", "AD_MILLANALYSIS": "v", "IV_DASHBOARD": "v", "FN_PRICING": "v",
                 "FN_MARGIN": "v", "FN_ACCOUNT": "vced", "FN_MARKETING": "v", "FN_INVEST": "vced", "AT_AI": "v", "AT_ELECTRIC": "va",
                 "AT_MACHINE": "v", "HR_EMP": "v", "HR_ATTEND": "v", "HR_PAY": "vce"},
@@ -328,7 +329,8 @@ def seed(log=print, reset=False):
             flags = menus.get(menu_code, "")
             add("AOIMS_ROLEAUTH", {"ROLE_CODE": role, "MENU_CODE": menu_code}, {field: letter in flags for letter, field in PERM_FIELDS})
     password_hash = None                    # every sample user starts with the same password, so one hash is enough
-    for user_id, name, role, branch, mobile, status in USERS:
+    fresh = db["AOIMS_USER"].count_documents({}) == 0 or os.environ.get("AOI_SEED_SAMPLE_USERS") == "1"
+    for user_id, name, role, branch, mobile, status in (USERS if fresh else []):   # update 194: deleted sample users stay deleted
         if db["AOIMS_USER"].find_one({"USER_ID": user_id}, {"_id": 0}) is None:
             password_hash = password_hash or generate_password_hash(os.environ.get("AOI_SEED_PASSWORD", "aoi12345"))
             add("AOIMS_USER", {"USER_ID": user_id}, {

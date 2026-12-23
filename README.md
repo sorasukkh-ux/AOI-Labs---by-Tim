@@ -340,6 +340,37 @@ are kept in `AOITS_SYSLOG` (14 days), the checks in `AOITS_HEALTH` (7 days).
 customer's LINE when "Also send to the customer's LINE" is ticked (shown for customers linked to LINE); "Send to LINE
 only" sends without printing. The same public https address is needed as for the queue QR (update 47).
 
+## Security update (update 194, DB 1.93)
+
+- **Two-step sign-in (TOTP)**: 🔒 in the session bar -> `/account/2fa`: scan the QR with Google / Microsoft
+  Authenticator, type a code. Then every sign-in asks the 6-digit code (`/login/code`, 5 tries, 5 minutes, a code works
+  once). Turn off with password + code. Administrators can reset it on the user page (phone lost).
+  `AOI_REQUIRE_2FA_ADMIN=1` makes it compulsory for administrators. AOIMS_USER TOTP_ON / TOTP_SECRET / TOTP_LAST / TOTP_DATE.
+- **Lock ends by itself**: 5 wrong passwords lock the account for `AOI_LOCK_MINUTES` (15) - LOCK_UNTIL; a lock set
+  by an administrator stays until unlocked.
+- **Wrong sign-ins per address**: 10 in 15 minutes (`AOI_IP_MAX_FAILS`, `AOI_IP_BLOCK_MINUTES`) block that address
+  for 15 minutes (X-Forwarded-For behind Caddy / Tailscale).
+- **Sample password warning**: an administrator signing in sees which active users still have `AOI_SEED_PASSWORD`.
+  Seed creates the sample users only on an empty system (deleted ones stay deleted; `AOI_SEED_SAMPLE_USERS=1` forces).
+- **HSTS** when `AOI_COOKIE_SECURE=1`.
+- **Backups page** (administrators): User Maintenance > 💾 Backups - back up now, download the nightly files.
+
+## TMS - delivery trips with truck tracking (update 193, DB 1.92)
+
+Service > **จัดส่ง / TMS** (menu SV_TMS; seed gives MANAGER vced, OPERATOR vce):
+- **Trucks** (AOIMS_VEHICLE): plate, name, type (pickup / 6W / 10W / other), in use.
+- **New trip** (AOITS_TRIP): truck, driver (employee or a typed name), the milling orders waiting for delivery
+  (status ready for delivery, delivery type, not on another open trip) and typed addresses.
+- **Driver link** `/drv/<trip>?k=<secret>` (QR on the trip page, or sent to the driver's LINE when the driver is a
+  linked employee). No sign-in, no CSRF (blueprint tms_drv). Start trip -> customers get "on the way" by LINE; the page
+  sends the phone's GPS every 30 s while it is open (Wake Lock keeps the screen on where supported) into
+  AOITS_TRIPPOS, distance from the positions (jumps over 150 km/h ignored); per stop: Google Maps navigation link
+  (free), call, delivered with optional photo + note -> customer gets "delivered" by LINE; all stops done -> trip done.
+- **Maps**: trip route + truck, live map of running trucks (refresh 30 s). Leaflet 1.9.4 from unpkg (SRI) and
+  OpenStreetMap tiles - allowed by a CSP on the map pages only; needs internet in the viewer's browser.
+- Limits: iPhone stops sending when the page is closed / screen locked; a GPS box can later write AOITS_TRIPPOS.
+  Milling orders are not closed by the trip - close them as before (Account posting).
+
 ## Payroll connected to Account (update 192, DB 1.91)
 
 Cash basis, REF_ORD_TYPE `HR`, auto entries (cannot be deleted by hand), ACC_CAT LABOUR:

@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head %}
+{% block head %}<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">{% endblock %}
+{% block content %}
+<div id="tab-tms-trip">
+{{ page_head(t('tmTrip') ~ ' ' ~ tr.TRIP_ID, url_for('tms.trips')) }}
+<div class="card mb14">
+  <div class="card-head"><p class="card-title">&#128666; {{ tr.PLATE }} · {{ tr.DRIVER_NAME }}{% if tr.DRIVER_MOBILE %} · {{ tr.DRIVER_MOBILE }}{% endif %}</p>
+    <span class="badge tm-st-{{ tr.TRIP_STATUS }}">{{ t('tmStatus' ~ tr.TRIP_STATUS) }}</span></div>
+  <p class="hr-meta">{{ t('tmDistance') }}: {{ (tr.DIST_KM or 0)|num(1) }} km{% if tr.LAST_TIME %} · {{ t('tmLastSeen') }} {{ fmt_time(tr.LAST_TIME) }}{% endif %}{% if tr.NOTE %} · {{ tr.NOTE }}{% endif %}</p>
+  <div id="tm-map" class="tm-map" data-route-url="{{ url_for('tms.trip_route', trip_id=tr.TRIP_ID) }}" data-route="{{ route|tojson }}"
+       data-last="{{ [tr.LAST_LAT, tr.LAST_LNG]|tojson if tr.LAST_LAT is not none else 'null' }}" data-live="{{ '1' if tr.TRIP_STATUS == 'R' else '0' }}"></div>
+  <p class="cap-note tight">{{ t('tmMapNote') }}</p>
+</div>
+
+{% if tr.TRIP_STATUS in ('P', 'R') %}
+<div class="card mb14" id="tm-driver-link">
+  <p class="card-title">&#128241; {{ t('tmDriverLink') }}</p>
+  <p class="cap-note tight">{{ t('tmDriverLinkNote') }}</p>
+  <div class="od-qr" data-qr="{{ driver_link }}"></div>
+  <p class="tm-link"><a href="{{ driver_link }}" target="_blank" rel="noopener">{{ driver_link }}</a></p>
+  {% if tr.DRIVER_EMP_ID %}<form method="post" action="{{ url_for('tms.trip_driver_line', trip_id=tr.TRIP_ID) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="PUBLIC_BASE" value="" data-public-base>
+    <button class="action primary full" type="submit" id="tm-send-driver">&#128172; {{ t('tmSendDriverLine') }}</button></form>{% endif %}
+</div>
+{% endif %}
+
+<p class="card-title sub">{{ t('tmStops') }}</p>
+{% for s in tr.STOPS %}
+<div class="card tm-stop{% if s.STOP_STATUS == 'D' %} tm-stop-done{% endif %}">
+  <div class="card-head"><b>{{ s.SEQ }}. {{ s.CUST_NAME or t('tmStopAddress') }}{% if s.ORD_ID %} <small class="hr-meta">{{ s.ORD_ID }}</small>{% endif %}</b>
+    <span class="badge {{ 'approved' if s.STOP_STATUS == 'D' else 'pending' }}">{{ t('tmStopDone') if s.STOP_STATUS == 'D' else t('tmStopWait') }}</span></div>
+  <p class="hr-meta">{{ s.ADDRESS }}{% if s.MOBILE_NO %} · {{ s.MOBILE_NO }}{% endif %}</p>
+  {% if s.STOP_STATUS == 'D' %}<p class="hr-meta">&#9989; {{ fmt_datetime(s.DONE_TIME) if s.DONE_TIME else '' }}{% if s.NOTE %} · {{ s.NOTE }}{% endif %}</p>
+    {% if s.PHOTO %}<a href="{{ url_for('tms.trip_stop_photo', trip_id=tr.TRIP_ID, seq=s.SEQ) }}" target="_blank" rel="noopener"><img class="tm-photo" src="{{ url_for('tms.trip_stop_photo', trip_id=tr.TRIP_ID, seq=s.SEQ) }}" alt="" loading="lazy"></a>{% endif %}{% endif %}
+  {% if s.CUST_CODE %}<p class="cap-note tight">LINE: {{ t('tmLineOnwayLbl') }} {{ {'S': '&#9989;', 'E': '&#10060;'}.get(s.LINE_ONWAY, '-')|safe }} · {{ t('tmLineDoneLbl') }} {{ {'S': '&#9989;', 'E': '&#10060;'}.get(s.LINE_DONE, '-')|safe }}</p>{% endif %}
+</div>
+{% endfor %}
+{% if can_edit and tr.TRIP_STATUS in ('P', 'R') %}
+<form method="post" action="{{ url_for('tms.trip_cancel', trip_id=tr.TRIP_ID) }}" class="mt14"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <button class="action danger full" type="submit" data-confirm="{{ t('tmCancelAsk') }}">{{ t('tmCancelTrip') }}</button></form>{% endif %}
+</div>
+{% endblock %}
+{% block scripts %}<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="" defer></script>
+<script src="{{ url_for('static', filename='js/tms_map.js') }}" defer></script>{% endblock %}

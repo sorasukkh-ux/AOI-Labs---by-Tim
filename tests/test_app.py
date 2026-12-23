@@ -63,6 +63,8 @@ class Base(unittest.TestCase):
                     database[name].delete_many({})
                 seed(log=lambda _message: None)
         self.client = self.app.test_client()
+        from app import security as _sec                      # update 194: wrong sign-ins per address start empty
+        _sec._FAILS.clear()
         # no test reaches the internet: the NABC APIs answer "not reachable" unless a test fakes them
         for target in ("app.models.nabc_price._get", "app.models.supply._get_json"):
             patcher = mock.patch(target, side_effect=ValidationError("npErrDownload"))
@@ -166,7 +168,7 @@ class SignIn(Base):
             self.assertEqual(self.login("wanida.s", password="wrong").status_code, 200)
         self.client.get("/lang/en")
         page = self.login("wanida.s", password="wrong").get_data(as_text=True)
-        self.assertIn("The account is now locked", page)
+        self.assertIn("the account is locked for 15 minutes", page)                 # update 194: ends by itself
         self.assertIn("This account is locked", self.login("wanida.s").get_data(as_text=True))
 
     def test_unknown_user_and_wrong_password_look_the_same(self):
@@ -314,7 +316,7 @@ class Administration(Base):
         rows = {r["MENU_CODE"]: r for r in self.db("AOIMS_ROLEAUTH") if r["ROLE_CODE"] == "SUPERVISOR"}
         self.assertTrue(rows["SV_SERVICE"]["CAN_VIEW"] and rows["SV_SERVICE"]["CAN_CREATE"])
         self.assertFalse(rows["AD_USER"]["CAN_EDIT"])                    # dropped: the screen cannot be viewed
-        self.assertEqual(len(rows), 28)                                  # one row per menu (update 31: SCADA, 141: printers, 176: HR x3)
+        self.assertEqual(len(rows), 29)                                  # one row per menu (update 31: SCADA, 141: printers, 176: HR x3, 193: TMS)
         self.assertIn("already exists", self.post("/admin/roles/save", data, "/admin/roles/").get_data(as_text=True))
 
     def test_role_in_use_cannot_be_made_inactive_and_admin_stays_full(self):
@@ -8045,3 +8047,151 @@ class Update192(Base):
         self.post("/hr/payroll?period=2026-12-2", {"action": "adv_del", "period": "2026-12-2", "ADV_ID": adv}, "/hr/payroll")
         self.assertEqual(hr_rows(), [])
         self.assertTrue(any(l["LOG_ACTION"] == "D" for l in self.db("AOILOG_ACCOUNT")))
+
+
+class Update193(Base):
+    """TMS: trucks, a delivery trip from waiting milling orders, the driver's link (GPS, delivered + photo), LINE, maps."""
+
+    def _ready_order(self):
+        from app.models.rules import status_flow as flow
+        with self.app.app_context():
+            col("AOITS_ORDMILLING").insert_one({"ORD_ID": "ML-261222-0001", "BRANCH_ID": "factory1", "ORDER_TYPE": flow.DELIVER,
+                                                "MILL_STATUS": flow.DELIVERY, "CUST_CODE": "C261001001", "DELIVERY_ADDRESS": "45 หมู่ 2 บ้านเป็ด",
+                                                "EXPCT_RICE": 600})
+
+    def test_trip_flow(self):
+        from app.models import tms
+        self.login("admin", "factory1")
+        self._ready_order()
+        self.assertIn('id="tm-new"', self.text("/tms"))
+        self.post("/tms", {"PLATE": "1กข 1234", "VEH_NAME": "หกล้อ", "VEH_TYPE": "6W"}, "/tms")
+        self.assertEqual(self.db("AOIMS_VEHICLE")[0]["VEH_ID"], "V001")
+        page = self.text("/tms/new")
+        self.assertIn("ML-261222-0001", page)
+        self.post("/tms/new", {"VEH_ID": "V001", "DRIVER_NAME": "สมชาย", "DRIVER_MOBILE": "0811111111", "ORD_ID": "ML-261222-0001",
+                               "EXTRA_STOPS": "ร้านป้าแดง ตลาดบ้านไผ่\n"}, "/tms/new")
+        trip = self.db("AOITS_TRIP")[0]
+        self.assertEqual((trip["TRIP_STATUS"], len(trip["STOPS"])), ("P", 2))
+        self.assertNotIn("ML-261222-0001", self.text("/tms/new"))                   # already on a trip
+        r = self.client.get("/tms/%s" % trip["TRIP_ID"])
+        self.assertIn("tile.openstreetmap.org", r.headers["Content-Security-Policy"])
+        self.assertIn("/drv/%s?k=%s" % (trip["TRIP_ID"], trip["DRIVER_KEY"]), r.get_data(as_text=True))
+        self.logout()
+        drv = "/drv/%s" % trip["TRIP_ID"]
+        self.assertEqual(self.client.get(drv + "?k=wrong").status_code, 404)
+        self.assertIn('id="tm-start"', self.client.get(drv + "?k=" + trip["DRIVER_KEY"]).get_data(as_text=True))
+        with mock.patch.dict(os.environ, {"AOI_LINE_CHANNEL_TOKEN": "tok"}), mock.patch("app.models.notify._push", return_value=None) as push:
+            with self.app.app_context():
+                col("AOIMS_CUSTOMER").update_one({"CUST_CODE": "C261001001"}, {"$set": {"LINE_USER_ID": "U" + "b" * 32}})
+            self.client.post(drv + "/start", data={"k": trip["DRIVER_KEY"]})
+            self.assertIn("กำลังไปส่ง", push.call_args.args[1])
+            r = self.client.post(drv + "/pos?k=" + trip["DRIVER_KEY"], json={"lat": 16.44, "lng": 102.83, "acc": 10, "speed": 8})
+            self.assertEqual(r.get_json()["kept"], True)
+            self.assertEqual(self.client.post(drv + "/pos?k=" + trip["DRIVER_KEY"], json={"lat": 16.45, "lng": 102.84}).get_json()["kept"], False)
+            with self.app.app_context():                                   # 11 s later
+                col("AOITS_TRIP").update_one({"TRIP_ID": trip["TRIP_ID"]}, {"$set": {"LAST_TIME": tms.now_utc() - timedelta(seconds=11)}})
+            self.client.post(drv + "/pos?k=" + trip["DRIVER_KEY"], json={"lat": 16.45, "lng": 102.84})
+            self.client.post(drv + "/stop/1", data={"k": trip["DRIVER_KEY"], "NOTE": "ฝากลูกชาย", "lat": "16.45", "lng": "102.84",
+                                                   "PHOTO": (io.BytesIO(_tiny_jpeg()), "p.jpg")}, content_type="multipart/form-data")
+            self.assertIn("ถึงแล้ว", push.call_args.args[1])
+            self.client.post(drv + "/stop/2", data={"k": trip["DRIVER_KEY"]})
+        t = self.db("AOITS_TRIP")[0]
+        self.assertEqual(t["TRIP_STATUS"], "D")
+        self.assertGreater(t["DIST_KM"], 1.0)
+        self.assertEqual((t["STOPS"][0]["LINE_ONWAY"], t["STOPS"][0]["LINE_DONE"]), ("S", "S"))
+        self.assertEqual(len(self.db("AOITS_TRIPPOS")), 2)
+        self.login("admin", "factory1")
+        self.assertEqual(self.client.get("/tms/%s/stop/1.jpg" % t["TRIP_ID"]).mimetype, "image/jpeg")
+        self.assertEqual(len(self.client.get("/tms/%s/route.json" % t["TRIP_ID"]).get_json()["route"]), 2)
+        self.assertEqual(self.client.get("/tms/live.json").get_json()["trucks"], [])
+        self.assertEqual(self.client.get("/tms/live").status_code, 200)
+
+
+class Update194(Base):
+    """Security: two-step sign-in, lock that ends by itself, wrong sign-ins per address, sample-password warning,
+    reset of the two-step sign-in, backups page, HSTS with the secure cookie."""
+
+    def test_two_step(self):
+        import time as _time
+        from app.models import totp
+        self.login("admin", "factory1")
+        page = self.text("/account/2fa")
+        self.assertIn('id="tf-on-btn"', page)
+        with self.client.session_transaction() as s:
+            secret = s["tf_new"]
+        self.post("/account/2fa", {"action": "on", "code": "000000"}, "/account/2fa")
+        self.post("/account/2fa", {"action": "on", "code": totp.code_at(secret, int(_time.time() // 30))}, "/account/2fa")
+        u = self.db("AOIMS_USER")
+        self.assertTrue([x for x in u if x["USER_ID"] == "admin"][0]["TOTP_ON"])
+        self.logout()
+        r = self.client.post("/login", data={"csrf_token": self.token("/login"), "user_id": "admin", "password": PASSWORD, "branch": "factory1"})
+        self.assertIn("/login/code", r.headers["Location"])
+        self.assertEqual(self.client.get("/").status_code, 302)                 # not signed in yet
+        r = self.client.post("/login/code", data={"csrf_token": self.token("/login/code"), "code": "123456"})
+        self.assertIn("รหัสไม่ถูกต้อง", r.get_data(as_text=True))
+        good = totp.code_at(secret, int(_time.time() // 30) + 1)                # next step: not used yet
+        r = self.client.post("/login/code", data={"csrf_token": self.token("/login/code"), "code": good})
+        self.assertEqual(r.status_code, 302)
+        self.assertEqual(self.client.get("/").status_code, 200)
+        self.logout()                                                           # the same code twice: refused
+        self.client.post("/login", data={"csrf_token": self.token("/login"), "user_id": "admin", "password": PASSWORD, "branch": "factory1"})
+        r = self.client.post("/login/code", data={"csrf_token": self.token("/login/code"), "code": good})
+        self.assertIn("รหัสไม่ถูกต้อง", r.get_data(as_text=True))
+
+    def test_lock_ip_and_warnings(self):
+        from datetime import timedelta as td
+        from app.models.base import now_utc
+        tok = lambda: self.token("/login")
+        for _ in range(5):
+            self.client.post("/login", data={"csrf_token": tok(), "user_id": "prasert.m", "password": "bad", "branch": "factory1"})
+        u = [x for x in self.db("AOIMS_USER") if x["USER_ID"] == "prasert.m"][0]
+        self.assertEqual(u["USER_STATUS"], "L")
+        with self.app.app_context():                                             # 16 minutes later the lock has ended
+            col("AOIMS_USER").update_one({"USER_ID": "prasert.m"}, {"$set": {"LOCK_UNTIL": now_utc() - td(minutes=1)}})
+        from app import security
+        security._FAILS.clear()
+        r = self.client.post("/login", data={"csrf_token": tok(), "user_id": "prasert.m", "password": PASSWORD, "branch": "factory1"})
+        self.assertEqual(r.status_code, 302)
+        self.logout()
+        for _ in range(10):                                                      # per address
+            self.client.post("/login", data={"csrf_token": tok(), "user_id": "nobody%d" % _, "password": "x", "branch": "factory1"})
+        r = self.client.post("/login", data={"csrf_token": tok(), "user_id": "admin", "password": PASSWORD, "branch": "factory1"})
+        self.assertIn("ลองใหม่ใน", r.get_data(as_text=True))
+        security._FAILS.clear()
+        r = self.client.post("/login", data={"csrf_token": tok(), "user_id": "admin", "password": PASSWORD, "branch": "factory1"}, follow_redirects=True)
+        page = r.get_data(as_text=True)
+        self.assertIn("รหัสผ่านตัวอย่าง", page)
+        self.assertIn("somchai.k", page)
+        self.assertIn('id="bk-link"', self.text("/admin/users/"))
+        self.assertIn('id="bk-now"', self.text("/admin/users/backups"))
+
+    def test_reset_and_backup(self):
+        import tempfile
+        self.login("admin", "factory1")
+        with self.app.app_context():
+            col("AOIMS_USER").update_one({"USER_ID": "prasert.m"}, {"$set": {"TOTP_ON": True, "TOTP_SECRET": "JBSWY3DPEHPK3PXP"}})
+        self.assertIn('id="usr-reset-totp"', self.text("/admin/users/prasert.m"))
+        u = [x for x in self.db("AOIMS_USER") if x["USER_ID"] == "prasert.m"][0]
+        self.post("/admin/users/prasert.m", {"USER_NAME": u["USER_NAME"], "ROLE_CODE": u["ROLE_CODE"], "BRANCH_ID": u["BRANCH_ID"],
+                                             "USER_STATUS": "A", "RESET_TOTP": "1"}, "/admin/users/prasert.m")
+        self.assertFalse([x for x in self.db("AOIMS_USER") if x["USER_ID"] == "prasert.m"][0]["TOTP_ON"])
+        folder = tempfile.mkdtemp()
+        with mock.patch("app.controllers.admin_users._backup_dir", return_value=folder):
+            self.post("/admin/users/backups", {}, "/admin/users/backups")
+            page = self.text("/admin/users/backups")
+            name = re.search(r"db-\d{8}-\d{6}\.json\.gz", page).group(0)
+            r = self.client.get("/admin/users/backups/" + name)
+            self.assertEqual((r.status_code, r.mimetype), (200, "application/gzip"))
+            self.assertEqual(self.client.get("/admin/users/backups/..%2Fapp.py").status_code, 404)
+        self.logout()
+        self.login("prasert.m", "factory1")                                        # a manager: not the backups
+        self.assertEqual(self.client.get("/admin/users/backups").status_code, 403)
+
+    def test_hsts_and_sample_users(self):
+        self.app.config["SESSION_COOKIE_SECURE"] = True
+        self.assertIn("max-age", self.client.get("/login").headers.get("Strict-Transport-Security", ""))
+        from scripts.seed import seed
+        with self.app.app_context():
+            col("AOIMS_USER").delete_one({"USER_ID": "anan.t"})
+            seed(log=lambda _m: None)
+            self.assertIsNone(col("AOIMS_USER").find_one({"USER_ID": "anan.t"}))

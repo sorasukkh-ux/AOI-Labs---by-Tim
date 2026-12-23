@@ -2042,3 +2042,26 @@ tr.bd-today td { background: #fdf2f8; }
   .ec-page { margin: 0; padding: 0; max-width: none; }
   .ec-card { width: 85.6mm; height: 54mm; border-radius: 3mm; box-shadow: none; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }
+
+/* update 193: TMS */
+.tm-map { height: 320px; border-radius: 12px; overflow: hidden; margin: 8px 0; background: #e8eef5; }
+.tm-map-big { height: 60vh; min-height: 360px; }
+.tm-veh-row { display: grid; grid-template-columns: 1.1fr 1.2fr 1fr 0.9fr auto; gap: 6px; margin-bottom: 6px; align-items: center; }
+@media (max-width: 560px) { .tm-veh-row { grid-template-columns: 1fr 1fr; } }
+.tm-cand { align-items: flex-start; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.tm-stop { margin-bottom: 8px; }
+.tm-stop-done { opacity: 0.75; }
+.tm-photo { max-width: 160px; border-radius: 8px; margin-top: 6px; display: block; }
+.tm-link { font-size: 12px; overflow-wrap: anywhere; }
+.tm-big { font-size: 18px; padding: 16px; }
+.badge.tm-st-P { background: var(--warn-bg); color: var(--warn-text); }
+.badge.tm-st-R { background: var(--accent-bg); color: var(--accent-text); }
+.badge.tm-st-D { background: var(--ok-bg); color: var(--ok-text); }
+.badge.tm-st-C { background: var(--closed-bg); color: var(--closed-text); }
+body.tm-driver { max-width: 520px; }
+.tm-drv-logo { width: 120px; display: block; margin: 0 auto 10px; }
+
+/* update 194: two-step sign-in */
+.session-acts { display: flex; gap: 6px; align-items: center; }
+.tf-steps { font-size: 13px; padding-left: 20px; }
+.tf-secret { font-size: 12px; overflow-wrap: anywhere; }

@@ -125,9 +125,22 @@ def create_app(overrides=None):
         g._aoi_t0 = _t.perf_counter()
 
     @app.before_request
+    def two_step_required():
+        """update 194: AOI_REQUIRE_2FA_ADMIN=1 - an administrator without the two-step sign-in sets it up first."""
+        if not app.config.get("REQUIRE_2FA_ADMIN") or request.endpoint in (None, "static") or request.blueprint in ("device_api", "line_api", "tms_drv"):
+            return None
+        if request.endpoint in ("auth.two_step", "auth.logout", "auth.login", "auth.login_code", "auth.set_language"):
+            return None
+        user = security.current_user()
+        if user and user["ROLE_CODE"] == "ADMIN" and not user.get("TOTP_ON"):
+            from flask import redirect, url_for
+            return redirect(url_for("auth.two_step"))
+        return None
+
+    @app.before_request
     def protect_forms():
         # the device API is used by machines with their own device key, not by a signed-in browser
-        if request.endpoint != "static" and request.blueprint not in ("device_api", "line_api"):
+        if request.endpoint != "static" and request.blueprint not in ("device_api", "line_api", "tms_drv"):
             security.check_csrf()
 
     @app.after_request
@@ -140,6 +153,8 @@ def create_app(overrides=None):
                                     # update 34: the SCADA fonts (Chakra Petch, IBM Plex Sans Thai) from Google Fonts;
                                     # without internet the system font is used
                                     "style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com")
+        if app.config.get("SESSION_COOKIE_SECURE"):          # update 194: HTTPS only from now on (browsers remember)
+            response.headers.setdefault("Strict-Transport-Security", "max-age=15552000")
         if request.endpoint != "static":
             response.headers.setdefault("Cache-Control", "no-store")
             from flask import g

@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="th"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
+<title>{{ t('tmDriverTitle') }} {{ tr.TRIP_ID }}</title><link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}"></head>
+<body class="tm-driver">
+<div id="tm-drv" data-pos-url="{{ url_for('tms_drv.position', trip_id=tr.TRIP_ID, k=key) }}" data-status="{{ tr.TRIP_STATUS }}"
+     data-text='{{ {"sending": t("tmGpsSending"), "sent": t("tmGpsSent"), "denied": t("tmGpsDenied"), "noGps": t("tmGpsNone"), "keepOpen": t("tmKeepOpen")}|tojson }}'>
+  <img class="tm-drv-logo" src="{{ url_for('static', filename='img/logo.png') }}" alt="AOI">
+  <p class="card-title">&#128666; {{ tr.PLATE }} · {{ tr.TRIP_ID }}</p>
+  <p class="hr-meta">{{ tr.DRIVER_NAME }} · <span class="badge tm-st-{{ tr.TRIP_STATUS }}">{{ t('tmStatus' ~ tr.TRIP_STATUS) }}</span></p>
+  {% if tr.TRIP_STATUS == 'P' %}
+  <form method="post" action="{{ url_for('tms_drv.start', trip_id=tr.TRIP_ID) }}"><input type="hidden" name="k" value="{{ key }}"><input type="hidden" name="PUBLIC_BASE" value="" data-public-base>
+    <button class="action primary full tm-big" type="submit" id="tm-start">&#9654;&#65039; {{ t('tmStartTrip') }}</button></form>
+  <p class="cap-note">{{ t('tmStartNote') }}</p>
+  {% elif tr.TRIP_STATUS == 'R' %}
+  <p class="notice ok" id="tm-gps" role="status">{{ t('tmGpsSending') }}</p>
+  <p class="cap-note">{{ t('tmKeepOpen') }}</p>
+  {% else %}
+  <p class="notice">{{ t('tmTripClosed') }}</p>
+  {% endif %}
+
+  {% for s in tr.STOPS %}
+  <div class="card tm-stop{% if s.STOP_STATUS == 'D' %} tm-stop-done{% endif %}">
+    <p><b>{{ s.SEQ }}. {{ s.CUST_NAME or t('tmStopAddress') }}</b>{% if s.ORD_ID %} <small class="hr-meta">{{ s.ORD_ID }}</small>{% endif %}</p>
+    <p class="hr-meta">{{ s.ADDRESS }}</p>
+    {% if s.STOP_STATUS == 'D' %}<p class="hr-meta">&#9989; {{ t('tmStopDone') }}</p>
+    {% elif tr.TRIP_STATUS in ('P', 'R') %}
+    <div class="btn-pair">
+      <a class="action" href="https://www.google.com/maps/dir/?api=1&amp;destination={{ s.ADDRESS|urlencode }}" target="_blank" rel="noopener">&#129517; {{ t('tmNavigate') }}</a>
+      {% if s.MOBILE_NO %}<a class="action" href="tel:{{ s.MOBILE_NO|replace('-', '')|replace(' ', '') }}">&#128222; {{ t('tmCall') }}</a>{% endif %}
+    </div>
+    <form method="post" action="{{ url_for('tms_drv.stop', trip_id=tr.TRIP_ID, seq=s.SEQ) }}" enctype="multipart/form-data" class="tm-done-form mt6">
+      <input type="hidden" name="k" value="{{ key }}"><input type="hidden" name="lat" value=""><input type="hidden" name="lng" value=""><input type="hidden" name="PUBLIC_BASE" value="" data-public-base>
+      <label class="field-label">{{ t('tmPhotoOpt') }}</label><input type="file" name="PHOTO" accept="image/*">
+      <input type="text" name="NOTE" maxlength="200" placeholder="{{ t('tmNotePh') }}" class="mt6">
+      <button class="action primary full mt6" type="submit">&#9989; {{ t('tmMarkDone') }}</button>
+    </form>
+    {% endif %}
+  </div>
+  {% endfor %}
+  {% if tr.TRIP_STATUS == 'R' %}
+  <form method="post" action="{{ url_for('tms_drv.end', trip_id=tr.TRIP_ID) }}" class="mt14"><input type="hidden" name="k" value="{{ key }}">
+    <button class="action full" type="submit" id="tm-end">&#127937; {{ t('tmEndTrip') }}</button></form>{% endif %}
+</div>
+<script src="{{ url_for('static', filename='js/tms_driver.js') }}" defer></script>
+</body></html>

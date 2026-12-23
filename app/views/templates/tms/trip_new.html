@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head %}
+{% block content %}
+<div id="tab-tms-new">
+{{ page_head(t('tmNewTrip'), url_for('tms.trips')) }}
+<form method="post" class="card" id="tm-trip-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {% if not vehicles %}<p class="notice warn">{{ t('tmNoVehicle') }} <a href="{{ url_for('tms.trips') }}#tm-vehicles">{{ t('tmVehicles') }}</a></p>{% endif %}
+  <div class="two-col field-row">
+    <div><label class="field-label" for="tm-veh">{{ t('tmVehicle') }}</label><select id="tm-veh" name="VEH_ID" required>
+      {% for v in vehicles %}<option value="{{ v.VEH_ID }}"{% if values.get('VEH_ID') == v.VEH_ID %} selected{% endif %}>{{ v.PLATE }}{% if v.VEH_NAME %} · {{ v.VEH_NAME }}{% endif %}</option>{% endfor %}</select></div>
+    <div><label class="field-label" for="tm-driver">{{ t('tmDriver') }}</label><select id="tm-driver" name="DRIVER_EMP_ID">
+      <option value="">{{ t('tmDriverOther') }}</option>
+      {% for e in drivers %}<option value="{{ e.EMP_ID }}"{% if values.get('DRIVER_EMP_ID') == e.EMP_ID %} selected{% endif %}>{{ e.EMP_NAME }}{% if e.NICK_NAME %} ({{ e.NICK_NAME }}){% endif %}{% if e.LINE_USER_ID %} · LINE{% endif %}</option>{% endfor %}</select></div>
+  </div>
+  <div class="two-col field-row">
+    <div><label class="field-label" for="tm-dname">{{ t('tmDriverName') }}</label><input type="text" id="tm-dname" name="DRIVER_NAME" maxlength="100" value="{{ values.get('DRIVER_NAME') or '' }}" placeholder="{{ t('tmDriverNamePh') }}"></div>
+    <div><label class="field-label" for="tm-dmobile">{{ t('tmDriverMobile') }}</label><input type="tel" id="tm-dmobile" name="DRIVER_MOBILE" maxlength="20" value="{{ values.get('DRIVER_MOBILE') or '' }}"></div>
+  </div>
+  <p class="card-title sub mt14">{{ t('tmPickOrders') }}</p>
+  {% for c in candidates %}
+  <label class="checkline tm-cand"><input type="checkbox" name="ORD_ID" value="{{ c.ORD_ID }}" checked>
+    <span><b>{{ c.ORD_ID }}</b> · {{ c.CUST_NAME }}{% if c.KG %} · {{ c.KG|num(0) }} kg{% endif %}<br><small class="hr-meta">{{ c.ADDRESS or '-' }}</small></span></label>
+  {% else %}<p class="hint">{{ t('tmNoCandidates') }}</p>{% endfor %}
+  <div class="field-row mt14"><label class="field-label" for="tm-extra">{{ t('tmExtraStops') }}</label>
+    <textarea id="tm-extra" name="EXTRA_STOPS" rows="3" placeholder="{{ t('tmExtraPh') }}">{{ values.get('EXTRA_STOPS') or '' }}</textarea></div>
+  <div class="field-row"><label class="field-label" for="tm-note">{{ t('lblRemark') }}</label><input type="text" id="tm-note" name="NOTE" maxlength="200" value="{{ values.get('NOTE') or '' }}"></div>
+  <button class="action primary full" type="submit" id="tm-save">{{ t('tmCreateTrip') }}</button>
+</form>
+</div>
+{% endblock %}

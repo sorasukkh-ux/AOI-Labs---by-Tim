@@ -18,6 +18,9 @@ COLLECTIONS = {
     "AOIMS_MILLYIELD": [(["BRANCH_ID", "RICE_VARIETY"], True)],
     "AOIMS_USER": [(["USER_ID"], True), (["ROLE_CODE"], False)],
     "AOIMS_ROLE": [(["ROLE_CODE"], True)],
+    "AOIMS_VEHICLE": [(["VEH_ID"], True), (["BRANCH_ID"], False)],                      # update 193: TMS
+    "AOITS_TRIP": [(["TRIP_ID"], True), (["BRANCH_ID", "TRIP_STATUS"], False)],
+    "AOITS_TRIPPOS": [(["TRIP_ID", "POS_TIME"], False)],
     "AOIMS_MENU": [(["MENU_CODE"], True)],
     "AOIMS_LINEMSG": [(["MSG_ID"], True)],
     "AOIMS_PRINTER": [(["PRINTER_ID"], True), (["BRANCH_ID"], False)],          # update 141

@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head %}
+{% block content %}
+{# update 194: backups - make one now, download to keep a copy outside the NUC #}
+<div id="tab-backups">
+{{ page_head(t('bkTitle'), url_for('admin_users.user_list')) }}
+<div class="card mb14">
+  <p class="cap-note tight">{{ t('bkNote') }}</p>
+  <form method="post" class="mt6"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="action primary full" type="submit" id="bk-now">&#128190; {{ t('bkNow') }}</button></form>
+</div>
+{% for f in files %}
+<div class="card hr-row"><div class="hr-row-main"><b>{{ f.name }}</b> <span class="hr-meta">{{ '%.1f'|format(f.mb) }} MB</span></div>
+  <div class="hr-row-side"><a class="action small" href="{{ url_for('admin_users.backup_download', name=f.name) }}">&#11015; {{ t('bkDownload') }}</a></div></div>
+{% else %}<p class="hint">{{ t('bkNone') }}</p>{% endfor %}
+</div>
+{% endblock %}

@@ -124,3 +124,41 @@ def safe_next(target, fallback):
         if not parts.scheme and not parts.netloc and target.startswith("/") and not target.startswith("//"):
             return target
     return fallback
+
+
+# ---------- update 194: wrong sign-ins per address ----------
+import threading as _threading
+import time as _time
+
+_FAILS, _FAILS_LOCK = {}, _threading.Lock()
+
+
+def client_ip():
+    """The visitor's address: behind Caddy / Tailscale (the request comes from this machine) the first
+    X-Forwarded-For address, otherwise the connection's."""
+    remote = request.remote_addr or ""
+    fwd = (request.headers.get("X-Forwarded-For") or "").split(",")[0].strip()
+    return fwd if fwd and remote in ("127.0.0.1", "::1") else remote
+
+
+def ip_blocked():
+    from flask import current_app
+    window = current_app.config.get("IP_BLOCK_MINUTES", 15) * 60
+    now = _time.time()
+    with _FAILS_LOCK:
+        times = [x for x in _FAILS.get(client_ip(), []) if now - x < window]
+        _FAILS[client_ip()] = times
+        return len(times) >= current_app.config.get("IP_MAX_FAILS", 10)
+
+
+def ip_failed():
+    with _FAILS_LOCK:
+        _FAILS.setdefault(client_ip(), []).append(_time.time())
+        if len(_FAILS) > 5000:                    # never grows without end
+            for k in list(_FAILS)[:1000]:
+                _FAILS.pop(k, None)
+
+
+def ip_reset():
+    with _FAILS_LOCK:
+        _FAILS.pop(client_ip(), None)

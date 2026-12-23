@@ -29,10 +29,11 @@
 <div id="aoi-print" hidden data-url="{{ url_for('printing.print_doc') }}" data-csrf="{{ csrf_token() }}"></div>
 <div id="session-bar" class="show">
   <div class="session-who"><span id="session-user">{{ user.USER_NAME }} ({{ user.USER_ID }}) &middot; {{ role_name }}</span><span class="badge buy-type" id="session-branch">{{ branch_label(op_branch) }}</span></div>
+  <div class="session-acts"><a class="action" id="tf-link" href="{{ url_for('auth.two_step') }}" title="{{ t('tfTitle') }}">&#128274;{% if user.TOTP_ON %}&#9989;{% endif %}</a>
   <form method="post" action="{{ url_for('auth.logout') }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <button class="action" type="submit" id="logout-btn">{{ t('btnLogout') }}</button>
-  </form>
+  </form></div>
 </div>
 {% endif %}
 {% if db_is_memory %}<p class="notice warn">{{ t('demoBanner') }}</p>{% endif %}

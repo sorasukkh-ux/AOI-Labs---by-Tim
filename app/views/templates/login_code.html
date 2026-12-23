@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block content %}
+{# update 194: second step of the sign-in #}
+<div id="login-screen">
+  <div class="card">
+    <p class="card-title">&#128274; {{ t('tfTitle') }}</p>
+    <p class="hint">{{ t('tfAsk', user=user_id) }}</p>
+    <form id="tf-form" method="post" autocomplete="off">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="field-row"><label class="field-label" for="tf-code">{{ t('tfCode') }}</label>
+        <input type="text" id="tf-code" name="code" inputmode="numeric" pattern="[0-9 ]{6,7}" maxlength="7" autocomplete="one-time-code" autofocus required></div>
+      <p class="login-error{% if error %} show{% endif %}" role="alert">{{ error or '' }}</p>
+      <button type="submit" class="action primary" id="tf-btn">{{ t('loginBtn') }}</button>
+    </form>
+    <p class="cap-note">{{ t('tfLost') }}</p>
+  </div>
+</div>
+{% endblock %}

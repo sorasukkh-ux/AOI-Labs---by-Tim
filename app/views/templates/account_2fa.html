@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head %}
+{% block content %}
+{# update 194: turn the two-step sign-in on / off for the signed-in user #}
+<div id="tab-2fa">
+{{ page_head(t('tfTitle')) }}
+<div class="card">
+  {% if on %}
+  <p class="notice ok">&#9989; {{ t('tfIsOn') }}</p>
+  <form method="post" id="tf-off"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="off">
+    <p class="card-title sub">{{ t('tfTurnOff') }}</p>
+    <div class="two-col field-row">
+      <div><label class="field-label" for="tf-pw">{{ t('usrLblPassword') }}</label><input type="password" id="tf-pw" name="password" autocomplete="current-password" required></div>
+      <div><label class="field-label" for="tf-code">{{ t('tfCode') }}</label><input type="text" id="tf-code" name="code" inputmode="numeric" maxlength="7" required></div>
+    </div>
+    <p class="login-error{% if error %} show{% endif %}" role="alert">{{ error or '' }}</p>
+    <button class="action danger full" type="submit">{{ t('tfTurnOff') }}</button>
+  </form>
+  {% else %}
+  <p class="hint">{{ t('tfIntro') }}</p>
+  <ol class="tf-steps">
+    <li>{{ t('tfStep1') }}</li>
+    <li>{{ t('tfStep2') }}</li>
+    <li>{{ t('tfStep3') }}</li>
+  </ol>
+  <div class="od-qr" data-qr="{{ uri }}"></div>
+  <p class="cap-note tight">{{ t('tfManual') }} <code class="tf-secret">{{ secret }}</code></p>
+  <form method="post" id="tf-on" class="mt14"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="on">
+    <div class="field-row"><label class="field-label" for="tf-code">{{ t('tfCode') }}</label>
+      <input type="text" id="tf-code" name="code" inputmode="numeric" maxlength="7" autocomplete="one-time-code" required></div>
+    <p class="login-error{% if error %} show{% endif %}" role="alert">{{ error or '' }}</p>
+    <button class="action primary full" type="submit" id="tf-on-btn">{{ t('tfTurnOn') }}</button>
+  </form>
+  {% endif %}
+</div>
+</div>
+{% endblock %}

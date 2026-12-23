@@ -5,7 +5,7 @@ from ..models.base import ValidationError
 from ..models.branch import Branch
 from ..models.role import Role
 from ..models.user import User
-from ..security import can, current_user, require
+from ..security import can, current_user, is_admin, require
 from .common import flash_error, flash_ok
 
 bp = Blueprint("admin_users", __name__, url_prefix="/admin/users")
@@ -23,7 +23,7 @@ def _page(form_mode=None, target=None, values=None):
         "admin/users.html", users=users, total=User.count(), query=query, status=status,
         role_names={r["ROLE_CODE"]: r["ROLE_NAME"] for r in all_roles}, roles=roles, branches=Branch.ids(),
         all_branches=Branch.ALL, form_mode=form_mode, target=target, values=values or target or {},
-        can_create=can(MENU, "create"), can_edit=can(MENU, "edit"))
+        can_create=can(MENU, "create"), can_edit=can(MENU, "edit"), is_admin_actor=is_admin())
 
 
 @bp.route("/")
@@ -61,3 +61,44 @@ def user_edit(user_id):
         flash_ok("usrSavedEdit", id=target["USER_ID"])
         return redirect(url_for("admin_users.user_list"))
     return _page("edit", target)
+
+
+# ---------- update 194: backups to download (administrators only) ----------
+def _backup_dir():
+    import os
+    from flask import current_app
+    return os.path.abspath(os.path.join(current_app.root_path, "..", "backups"))
+
+
+def _backup_files():
+    import os
+    folder = _backup_dir()
+    if not os.path.isdir(folder):
+        return []
+    files = [f for f in os.listdir(folder) if f.startswith("db-") and f.endswith(".json.gz")]
+    return [{"name": f, "mb": os.path.getsize(os.path.join(folder, f)) / 1e6} for f in sorted(files, reverse=True)]
+
+
+@bp.route("/backups", methods=["GET", "POST"])
+@require(MENU)
+def backups():
+    if not is_admin():
+        abort(403)
+    if request.method == "POST":
+        import os
+        from scripts.backup import backup
+        from ..db import get_db
+        path, _cols, _docs = backup(get_db(), _backup_dir())
+        flash_ok("bkDone", file=os.path.basename(path))
+        return redirect(url_for("admin_users.backups"))
+    return render_template("admin/backups.html", files=_backup_files())
+
+
+@bp.route("/backups/<name>")
+@require(MENU)
+def backup_download(name):
+    import re
+    from flask import send_from_directory
+    if not is_admin() or not re.match(r"^db-\d{8}-\d{4,6}\.json\.gz$", name):
+        abort(403 if not is_admin() else 404)
+    return send_from_directory(_backup_dir(), name, as_attachment=True, mimetype="application/gzip")

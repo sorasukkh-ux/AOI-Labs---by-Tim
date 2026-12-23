@@ -106,6 +106,11 @@ class User:
             raise ValidationError("usrErrLastAdmin")
         if values["USER_STATUS"] == ACTIVE:
             values["LOGIN_FAIL_COUNT"] = 0            # unlocking also clears the failed-login counter
+            values["LOCK_UNTIL"] = None
+        elif values["USER_STATUS"] == LOCKED:
+            values["LOCK_UNTIL"] = None               # locked by an administrator: until unlocked
+        if form.get("RESET_TOTP") == "1" and actor_role == ADMIN:
+            values.update({"TOTP_ON": False, "TOTP_SECRET": None, "TOTP_LAST": None})   # update 194: phone lost
         values.update(audit_update(ope_user))
         col(cls.COL).update_one({"USER_ID": current["USER_ID"]}, {"$set": values})
         return cls.find(user_id)
@@ -121,17 +126,71 @@ class User:
         if user["USER_STATUS"] == INACTIVE:
             return None, "loginErrInactive", {}
         if user["USER_STATUS"] == LOCKED:
-            return None, "loginErrLocked", {}
+            until = user.get("LOCK_UNTIL")             # update 194: a lock from wrong passwords ends by itself
+            if until is not None and until.tzinfo is None:
+                from datetime import timezone
+                until = until.replace(tzinfo=timezone.utc)
+            if until is None or until > now_utc():
+                return None, "loginErrLocked", {}
+            col(cls.COL).update_one({"USER_ID": user["USER_ID"]}, {"$set": {"USER_STATUS": ACTIVE, "LOGIN_FAIL_COUNT": 0, "LOCK_UNTIL": None}})
+            user = cls.find(user["USER_ID"])
         if not check_password_hash(user["PASSWORD_HASH"], password or ""):
             limit = current_app.config["MAX_LOGIN_FAILS"]
             fails = int(user.get("LOGIN_FAIL_COUNT") or 0) + 1
             values = {"LOGIN_FAIL_COUNT": fails, "LAST_UPDATE": now_utc()}
             if fails >= limit:
+                from datetime import timedelta
                 values["USER_STATUS"] = LOCKED
+                values["LOCK_UNTIL"] = now_utc() + timedelta(minutes=current_app.config.get("LOCK_MINUTES", 15))
             col(cls.COL).update_one({"USER_ID": user["USER_ID"]}, {"$set": values})
             if fails >= limit:
-                return None, "loginErrLockedNow", {"n": limit}
+                return None, "loginErrLockedNow", {"n": limit, "m": current_app.config.get("LOCK_MINUTES", 15)}
             return None, "loginErrInvalid", {}
         col(cls.COL).update_one({"USER_ID": user["USER_ID"]},
                                 {"$set": {"LOGIN_FAIL_COUNT": 0, "LAST_LOGIN": now_utc()}})
         return cls.find(user["USER_ID"]), None, {}
+
+
+# ---------- update 194: two-step sign-in ----------
+def totp_check(user_id, code):
+    """True when the code is right (a code is used once). Counts towards the wrong-password lock."""
+    from . import totp
+    user = User.find(user_id)
+    if not user or not user.get("TOTP_ON"):
+        return False
+    counter = totp.verify(user.get("TOTP_SECRET"), code, user.get("TOTP_LAST"))
+    if counter is None:
+        return False
+    col(User.COL).update_one({"USER_ID": user_id}, {"$set": {"TOTP_LAST": counter}})
+    return True
+
+
+def totp_enable(user_id, secret, code):
+    from . import totp
+    counter = totp.verify(secret, code)
+    if counter is None:
+        raise ValidationError("tfErrCode")
+    col(User.COL).update_one({"USER_ID": user_id}, {"$set": {"TOTP_ON": True, "TOTP_SECRET": secret, "TOTP_LAST": counter,
+                                                             "TOTP_DATE": now_utc()}})
+
+
+def totp_disable(user_id, password, code):
+    user = User.find(user_id)
+    if not user or not check_password_hash(user["PASSWORD_HASH"], password or ""):
+        raise ValidationError("tfErrPassword")
+    if not totp_check(user_id, code):
+        raise ValidationError("tfErrCode")
+    col(User.COL).update_one({"USER_ID": user_id}, {"$set": {"TOTP_ON": False, "TOTP_SECRET": None, "TOTP_LAST": None}})
+
+
+def default_password_users(password):
+    """Active users still on the sample password (shown to administrators at sign-in)."""
+    groups = {}
+    for u in col(User.COL).find({"USER_STATUS": ACTIVE}, {"_id": 0, "USER_ID": 1, "PASSWORD_HASH": 1}):
+        if u.get("PASSWORD_HASH"):
+            groups.setdefault(u["PASSWORD_HASH"], []).append(u["USER_ID"])
+    out = []
+    for h, ids in groups.items():                     # the sample users share one hash: checked once
+        if check_password_hash(h, password):
+            out += ids
+    return sorted(out)

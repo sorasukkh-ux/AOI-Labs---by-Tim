@@ -23,6 +23,11 @@ class Config:
     LANGUAGES = ("th", "en")
     DEFAULT_LOGIN_BRANCH = os.environ.get("AOI_DEFAULT_LOGIN_BRANCH", "factory2")
     MAX_LOGIN_FAILS = int(os.environ.get("AOI_MAX_LOGIN_FAILS", "5"))
+    LOCK_MINUTES = int(os.environ.get("AOI_LOCK_MINUTES", "15"))           # update 194: the lock ends by itself
+    IP_MAX_FAILS = int(os.environ.get("AOI_IP_MAX_FAILS", "10"))           # update 194: wrong sign-ins per address
+    IP_BLOCK_MINUTES = int(os.environ.get("AOI_IP_BLOCK_MINUTES", "15"))
+    REQUIRE_2FA_ADMIN = _flag("AOI_REQUIRE_2FA_ADMIN")
+    SEED_PASSWORD = os.environ.get("AOI_SEED_PASSWORD", "aoi12345")                     # update 194: administrators must use it
 
     SESSION_COOKIE_NAME = "aoi_session"
     SESSION_COOKIE_HTTPONLY = True

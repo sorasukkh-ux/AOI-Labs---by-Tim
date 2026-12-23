@@ -3,7 +3,8 @@
 {% block content %}
 <div id="tab-user">
 {{ page_head(t('tabUser'), url_for('home.index', g='AD')) }}
-<div class="card gap"><p class="desc-text">{{ t('usrDesc') }}</p></div>
+<div class="card gap"><p class="desc-text">{{ t('usrDesc') }}</p>
+  {% if is_admin_actor %}<a class="action small mt6" id="bk-link" href="{{ url_for('admin_users.backups') }}">&#128190; {{ t('bkLink') }}</a>{% endif %}</div>
 
 <form class="search-wrap" method="get" action="{{ url_for('admin_users.user_list') }}">
   <span class="icon">&#128269;</span>
@@ -55,6 +56,8 @@
           {% endfor %}
         </select></div>
     </div>
+    {% if form_mode != 'new' and values.get('TOTP_ON') and is_admin_actor %}
+    <label class="checkline field-row" for="usr-reset-totp"><input type="checkbox" id="usr-reset-totp" name="RESET_TOTP" value="1"><span>{{ t('tfReset') }}</span></label>{% endif %}
     <div class="two-col">
       <a class="action" id="usr-cancel-btn" href="{{ url_for('admin_users.user_list') }}">{{ t('btnCancel') }}</a>
       <button class="action primary" type="submit" id="usr-save-btn">{{ t('btnSave') }}</button>

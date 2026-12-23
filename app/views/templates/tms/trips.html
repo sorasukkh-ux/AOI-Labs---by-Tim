@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head %}
+{% block content %}
+{# update 193: TMS - delivery trips #}
+<div id="tab-tms">
+{{ page_head(t('tabTms'), url_for('home.index', g='SV')) }}
+<div class="card mb14">
+  <div class="btn-pair">
+    {% if can_create %}<a class="action primary" id="tm-new" href="{{ url_for('tms.trip_new') }}">&#10133; {{ t('tmNewTrip') }}{% if waiting %} ({{ t('tmWaiting', n=waiting) }}){% endif %}</a>{% endif %}
+    <a class="action" id="tm-live" href="{{ url_for('tms.live') }}">&#128506;&#65039; {{ t('tmLiveMap') }}</a>
+  </div>
+</div>
+<p class="card-title sub">{{ t('tmOpenTrips') }}</p>
+{% for tr in open_trips %}{{ trip_row(tr) }}{% else %}<p class="hint">{{ t('tmNoTrips') }}</p>{% endfor %}
+<p class="card-title sub mt14">{{ t('tmDoneTrips') }}</p>
+{% for tr in done_trips %}{{ trip_row(tr) }}{% else %}<p class="hint">-</p>{% endfor %}
+
+<div class="card mt14" id="tm-vehicles">
+  <p class="card-title">&#128666; {{ t('tmVehicles') }}</p>
+  {% for v in vehicles %}
+  <form method="post" class="tm-veh-row"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="VEH_ID" value="{{ v.VEH_ID }}">
+    <input type="text" name="PLATE" value="{{ v.PLATE }}" maxlength="20" aria-label="{{ t('tmPlate') }}"{% if not can_edit %} disabled{% endif %}>
+    <input type="text" name="VEH_NAME" value="{{ v.VEH_NAME or '' }}" maxlength="50" placeholder="{{ t('tmVehName') }}"{% if not can_edit %} disabled{% endif %}>
+    <select name="VEH_TYPE"{% if not can_edit %} disabled{% endif %}>{% for k in veh_types %}<option value="{{ k }}"{% if v.VEH_TYPE == k %} selected{% endif %}>{{ t('tmType' ~ k) }}</option>{% endfor %}</select>
+    <select name="ACTIVE"{% if not can_edit %} disabled{% endif %}><option value="1"{% if v.ACTIVE %} selected{% endif %}>{{ t('tmActive') }}</option><option value="0"{% if not v.ACTIVE %} selected{% endif %}>{{ t('tmInactive') }}</option></select>
+    {% if can_edit %}<button class="action small" type="submit">{{ t('btnSave') }}</button>{% endif %}
+  </form>
+  {% endfor %}
+  {% if can_edit %}
+  <form method="post" class="tm-veh-row mt6" id="tm-veh-new"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="text" name="PLATE" maxlength="20" placeholder="{{ t('tmPlatePh') }}" required>
+    <input type="text" name="VEH_NAME" maxlength="50" placeholder="{{ t('tmVehName') }}">
+    <select name="VEH_TYPE">{% for k in veh_types %}<option value="{{ k }}">{{ t('tmType' ~ k) }}</option>{% endfor %}</select>
+    <input type="hidden" name="ACTIVE" value="1">
+    <button class="action small primary" type="submit">&#10133; {{ t('tmAddVehicle') }}</button>
+  </form>{% endif %}
+</div>
+</div>
+{% endblock %}
+{% macro trip_row(tr) %}
+<a class="card hr-row tm-trip" href="{{ url_for('tms.trip_view', trip_id=tr.TRIP_ID) }}">
+  <div class="hr-row-main"><b>{{ tr.TRIP_ID }}</b> · {{ tr.PLATE }}
+    <span class="hr-meta">{{ tr.DRIVER_NAME }} · {{ t('tmStopsDone', done=tr.STOPS|selectattr('STOP_STATUS', 'equalto', 'D')|list|length, n=tr.STOPS|length) }}{% if tr.DIST_KM %} · {{ tr.DIST_KM|num(1) }} km{% endif %}</span></div>
+  <div class="hr-row-side"><span class="badge tm-st-{{ tr.TRIP_STATUS }}">{{ t('tmStatus' ~ tr.TRIP_STATUS) }}</span></div>
+</a>
+{% endmacro %}

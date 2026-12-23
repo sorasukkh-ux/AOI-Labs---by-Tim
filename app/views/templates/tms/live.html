@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head %}
+{% block head %}<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">{% endblock %}
+{% block content %}
+<div id="tab-tms-live">
+{{ page_head(t('tmLiveMap'), url_for('tms.trips')) }}
+<div class="card mb14">
+  <div id="tm-live-map" class="tm-map tm-map-big" data-url="{{ url_for('tms.live_json') }}" data-trip-url="{{ url_for('tms.trip_view', trip_id='TRIPID') }}"
+       data-trucks="{{ trucks|tojson }}" data-text='{{ {"stops": t("tmStops"), "noPos": t("tmNoPos")}|tojson }}'></div>
+  <p class="cap-note tight">{{ t('tmLiveNote') }}</p>
+</div>
+<div id="tm-live-list">
+{% for x in trucks %}
+<a class="card hr-row" href="{{ url_for('tms.trip_view', trip_id=x.id) }}"><div class="hr-row-main"><b>{{ x.plate }}</b> · {{ x.driver }}
+  <span class="hr-meta">{{ x.id }} · {{ t('tmStops') }} {{ x.stops }} · {{ x.km }} km{% if x.time %} · {{ x.time }}{% endif %}{% if x.speed is not none %} · {{ x.speed }} km/h{% endif %}</span></div></a>
+{% else %}<p class="hint">{{ t('tmNoRunning') }}</p>{% endfor %}
+</div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="" defer></script>
+<script src="{{ url_for('static', filename='js/tms_map.js') }}" defer></script>{% endblock %}
