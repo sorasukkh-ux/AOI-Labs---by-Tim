@@ -340,6 +340,12 @@ are kept in `AOITS_SYSLOG` (14 days), the checks in `AOITS_HEALTH` (7 days).
 customer's LINE when "Also send to the customer's LINE" is ticked (shown for customers linked to LINE); "Send to LINE
 only" sends without printing. The same public https address is needed as for the queue QR (update 47).
 
+## Map tiles: Referer for OpenStreetMap (update 196, DB 1.93)
+
+OpenStreetMap answered every tile with 403 "Access blocked": AOI sends `Referrer-Policy: same-origin`, so the
+browser sent no Referer, which the OSM tile policy requires. The map pages now send `strict-origin-when-cross-origin`
+(the site address only) and Leaflet's tile layer asks for the same.
+
 ## Two-step sign-in QR fix (update 195, DB 1.93)
 
 The authenticator address was longer than the page's QR can hold (106 bytes), so the page showed the text with the key

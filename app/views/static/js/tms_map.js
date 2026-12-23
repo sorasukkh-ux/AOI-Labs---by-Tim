@@ -6,7 +6,10 @@
   function base(el) {
     if (!window.L) { el.textContent = "Map not available (no internet)"; return null; }
     var map = L.map(el).setView(KK, 11);
-    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "&copy; OpenStreetMap" }).addTo(map);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19, attribution: "&copy; OpenStreetMap contributors",
+      referrerPolicy: "strict-origin-when-cross-origin"     // update 196: OSM needs the Referer (else 403)
+    }).addTo(map);
     return map;
   }
   function getJSON(url, done) {

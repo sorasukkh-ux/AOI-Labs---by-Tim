@@ -8211,3 +8211,14 @@ class Update195(Base):
         self.text("/account/2fa")
         with self.client.session_transaction() as s:
             self.assertNotEqual(s["tf_new"], old)
+
+
+class Update196(Base):
+    """Map pages send the Referer to OpenStreetMap (tiles were refused with 403 without it)."""
+
+    def test_referrer(self):
+        self.login("admin", "factory1")
+        r = self.client.get("/tms/live")
+        self.assertEqual(r.headers["Referrer-Policy"], "strict-origin-when-cross-origin")
+        self.assertEqual(self.client.get("/").headers["Referrer-Policy"], "same-origin")
+        self.assertIn("referrerPolicy", self.text("/static/js/tms_map.js"))

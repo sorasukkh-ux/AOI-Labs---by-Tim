@@ -22,6 +22,9 @@ def _user():
 def _map_page(html):
     resp = make_response(html)
     resp.headers["Content-Security-Policy"] = MAP_CSP
+    # update 196: OpenStreetMap refuses tiles without a Referer (403 "Access blocked"); the map pages send the
+    # site address only (not the page path)
+    resp.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     return resp
 
 
