@@ -13,6 +13,7 @@ from ..i18n import t
 
 bp = Blueprint("hr", __name__, url_prefix="/hr")
 EMP, ATT, PAY = "HR_EMP", "HR_ATTEND", "HR_PAY"
+LEAVE = "HR_LEAVE"                                    # update 199: leave management
 
 
 def _user():
@@ -335,3 +336,60 @@ def payslip_email(pay_id):
     else:
         flash_error(ValidationError(key))
     return redirect(request.form.get("next") == "payroll" and url_for("hr.payroll", period=slip["PERIOD"]) or url_for("hr.payslip_view", pay_id=pay_id))
+
+
+# ---------- update 199: leave management ----------
+@bp.route("/leave", methods=["GET", "POST"])
+@require(LEAVE)
+def leave_page():
+    branch = operating_branch()
+    emps = hr.employees(branch)
+    emp_id = request.values.get("emp") or (emps[0]["EMP_ID"] if emps else None)
+    try:
+        year = int(request.args.get("year") or today_local().year)
+    except ValueError:
+        year = today_local().year
+    if request.method == "POST":
+        action = request.form.get("action")
+        need = {"add": "create", "approve": "approve", "reject": "approve", "cancel": "delete"}.get(action)
+        if not need or not can(LEAVE, need):
+            abort(403)
+        try:
+            if action == "add":
+                photo = request.files.get("ATTACH")
+                data = photo.read(5 * 1024 * 1024 + 1) if photo and photo.filename else None
+                lv = hr.add_leave(branch, request.form, _user(), data,
+                                  approve_now=request.form.get("APPROVE_NOW") == "1" and can(LEAVE, "approve"))
+                flash_ok("lvSaved" if lv["STATUS"] == "P" else "lvSavedApproved", id=lv["LEAVE_ID"])
+                emp_id = lv["EMP_ID"]
+            elif action == "approve":
+                hr.approve_leave(branch, request.form.get("LEAVE_ID"), _user())
+                flash_ok("lvApproved")
+            elif action == "reject":
+                hr.reject_leave(branch, request.form.get("LEAVE_ID"), _user(), request.form.get("REJECT_REASON"))
+                flash_ok("lvRejected")
+            elif action == "cancel":
+                hr.cancel_leave(branch, request.form.get("LEAVE_ID"), _user())
+                flash_ok("lvCancelled")
+        except ValidationError as error:
+            flash_error(error)
+        return redirect(url_for("hr.leave_page", emp=emp_id, year=year))
+    emp = hr.employee(emp_id) if emp_id else None
+    if emp and emp["BRANCH_ID"] != branch:
+        emp = None
+    return render_template("hr/leave.html", emps=emps, emp=emp, year=year, years=[year - 1, year, year + 1],
+                           summary=hr.leave_summary(emp, year) if emp else [], mine=hr.leaves(branch, emp["EMP_ID"], year) if emp else [],
+                           pending=hr.leaves(branch, status=("P",)), types=hr.LEAVE_TYPES, today=today_local().isoformat(),
+                           can_create=can(LEAVE, "create"), can_approve=can(LEAVE, "approve"), can_cancel=can(LEAVE, "delete"))
+
+
+@bp.route("/leave/<leave_id>.jpg")
+@require(LEAVE)
+def leave_attach(leave_id):
+    data = hr.leave_attach(leave_id, operating_branch())
+    if not data:
+        abort(404)
+    resp = make_response(data)
+    resp.headers["Content-Type"] = "image/jpeg"
+    resp.headers["Cache-Control"] = "private, no-store"
+    return resp

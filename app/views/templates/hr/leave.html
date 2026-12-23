@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head %}
+{% block content %}
+{# update 199: leave management - request (supervisor / HR), approve (manager), yearly quota per type #}
+<div id="tab-hr-leave">
+{{ page_head(t('tabHrLeave'), url_for('home.index', g='HR')) }}
+
+{% if pending and can_approve %}
+<div class="card mb14" id="lv-pending">
+  <p class="card-title">&#9203; {{ t('lvPending') }} ({{ pending|length }})</p>
+  {% for r in pending %}{{ row(r, true) }}{% endfor %}
+</div>
+{% endif %}
+
+<form method="get" class="card mb14 lv-pick">
+  <label class="field-label" for="lv-emp">{{ t('hrName') }}</label>
+  <select id="lv-emp" name="emp" data-autosubmit>
+    {% for e in emps %}<option value="{{ e.EMP_ID }}"{% if emp and e.EMP_ID == emp.EMP_ID %} selected{% endif %}>{{ e.EMP_NAME }}{% if e.NICK_NAME %} ({{ e.NICK_NAME }}){% endif %} · {{ e.EMP_ID }}</option>{% endfor %}
+  </select>
+  <input type="hidden" name="year" value="{{ year }}">
+  <noscript><button class="action small" type="submit">{{ t('btnSearch') }}</button></noscript>
+</form>
+
+{% if emp %}
+<div class="card mb14 lv-emp">
+  {% if emp.FACE_DOC_ID %}<img class="hr-face" src="{{ url_for('hr.doc_img', doc_id=emp.FACE_DOC_ID) }}" alt="">{% else %}<div class="hr-face hr-face-empty">&#128100;</div>{% endif %}
+  <div><b>{{ emp.EMP_ID }} : {{ emp.EMP_NAME }}</b>{% if emp.NICK_NAME %} ({{ emp.NICK_NAME }}){% endif %}
+    <p class="hr-meta">{{ emp.JOB_TITLE or '' }}{% if emp.START_DATE %} · {{ t('hrStart') }} {{ emp.START_DATE[8:10] }}/{{ emp.START_DATE[5:7] }}/{{ emp.START_DATE[:4] }}{% endif %}</p></div>
+</div>
+
+{% if can_create %}
+<form method="post" class="card mb14" id="lv-form" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="add"><input type="hidden" name="EMP_ID" value="{{ emp.EMP_ID }}">
+  <p class="card-title">&#10133; {{ t('lvNew') }}</p>
+  <div class="two-col field-row">
+    <div><label class="field-label" for="lv-type">{{ t('lvType') }}</label><select id="lv-type" name="LEAVE_TYPE" required>
+      <option value="" disabled selected>{{ t('lvTypePick') }}</option>
+      {% for k in types %}<option value="{{ k }}">{{ t('lvType_' ~ k) }}</option>{% endfor %}</select></div>
+    <div><label class="field-label" for="lv-part">{{ t('lvPart') }}</label><select id="lv-part" name="PART">
+      <option value="FULL">{{ t('lvPartFULL') }}</option><option value="AM">{{ t('lvPartAM') }}</option><option value="PM">{{ t('lvPartPM') }}</option></select></div>
+  </div>
+  <div class="two-col field-row">
+    <div><label class="field-label" for="lv-from">{{ t('lvFrom') }}</label><input type="date" id="lv-from" name="FROM_DATE" value="{{ today }}" required></div>
+    <div><label class="field-label" for="lv-to">{{ t('lvTo') }}</label><input type="date" id="lv-to" name="TO_DATE" value="{{ today }}"></div>
+  </div>
+  <div class="field-row"><label class="field-label" for="lv-reason">{{ t('lvReason') }}</label>
+    <textarea id="lv-reason" name="REASON" rows="2" maxlength="255" placeholder="{{ t('lvReasonPh') }}"></textarea></div>
+  <div class="field-row"><label class="field-label" for="lv-file">{{ t('lvAttach') }}</label><input type="file" id="lv-file" name="ATTACH" accept="image/*">
+    <p class="cap-note tight">{{ t('lvAttachNote') }}</p></div>
+  {% if can_approve %}<label class="checkline field-row"><input type="checkbox" name="APPROVE_NOW" value="1"><span>{{ t('lvApproveNow') }}</span></label>{% endif %}
+  <button class="action primary full" type="submit" id="lv-save">{{ t('btnSave') }}</button>
+</form>
+{% endif %}
+
+<div class="card mb14" id="lv-quota">
+  <p class="card-title">{{ t('lvYear') }}</p>
+  <div class="lv-years">{% for y in years %}<a class="chip{% if y == year %} active{% endif %}" href="{{ url_for('hr.leave_page', emp=emp.EMP_ID, year=y) }}">{{ y }}</a>{% endfor %}</div>
+  {% for q in summary %}
+  <div class="lv-bar-box">
+    <div class="lv-bar-head"><b>{{ t('lvType_' ~ q.type) }}</b><span>{% if q.quota is not none %}{{ t('lvRemain', n=q.left|num(1)) }}{% else %}{{ t('lvNoQuota') }}{% endif %}</span></div>
+    {% if q.quota is not none %}<div class="lv-bar"><span class="lv-used" data-w="{{ q.used_pct }}"></span><span class="lv-pend" data-w="{{ q.pending_pct }}"></span></div>{% endif %}
+    <div class="lv-bar-foot"><span>{{ t('lvUsed', n=q.used|num(1)) }}{% if q.pending %} · {{ t('lvPendingN', n=q.pending|num(1)) }}{% endif %}</span>{% if q.quota is not none %}<span>{{ t('lvTotal', n=q.quota|num(0)) }}</span>{% endif %}</div>
+    {% if q.type == 'L' and not q.quota %}<p class="cap-note tight">{{ t('lvAnnualNote') }}</p>{% endif %}
+  </div>
+  {% endfor %}
+  <p class="cap-note tight">{{ t('lvQuotaNote') }}</p>
+</div>
+
+<p class="card-title sub">{{ t('lvList') }} {{ year }}</p>
+{% for r in mine %}{{ row(r, false) }}{% else %}<p class="hint">{{ t('lvNone') }}</p>{% endfor %}
+{% else %}<p class="hint">{{ t('hrPayNone') }}</p>{% endif %}
+</div>
+{% endblock %}
+{% macro row(r, show_name) %}
+<div class="card tm-stop lv-row">
+  <div class="card-head"><b>{% if show_name %}{{ r.EMP_NAME }} · {% endif %}{{ t('lvType_' ~ r.LEAVE_TYPE) }}</b>
+    <span class="badge lv-st-{{ r.STATUS }}">{{ t('lvSt_' ~ r.STATUS) }}</span></div>
+  <p class="hr-meta">{{ r.LEAVE_ID }} · {{ r.FROM_DATE[8:10] }}/{{ r.FROM_DATE[5:7] }}{% if r.TO_DATE != r.FROM_DATE %} - {{ r.TO_DATE[8:10] }}/{{ r.TO_DATE[5:7] }}{% endif %}/{{ r.TO_DATE[:4] }}
+    · {{ r.DAYS|num(1) }} {{ t('hrDays') }}{% if r.PART != 'FULL' %} ({{ t('lvPart' ~ r.PART) }}){% endif %}{% if r.REASON %} · {{ r.REASON }}{% endif %}</p>
+  {% if r.REJECT_REASON %}<p class="hr-meta">&#10060; {{ r.REJECT_REASON }}</p>{% endif %}
+  <div class="hr-pay-actions">
+    {% if r.HAS_ATTACH %}<a class="action small" href="{{ url_for('hr.leave_attach', leave_id=r.LEAVE_ID) }}" target="_blank" rel="noopener">&#128206; {{ t('lvAttachView') }}</a>{% endif %}
+    {% if r.STATUS == 'P' and can_approve %}
+    <form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="approve"><input type="hidden" name="LEAVE_ID" value="{{ r.LEAVE_ID }}">
+      <button class="action small primary" type="submit">&#9989; {{ t('lvApprove') }}</button></form>
+    <form method="post" class="lv-reject"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="reject"><input type="hidden" name="LEAVE_ID" value="{{ r.LEAVE_ID }}">
+      <input type="text" name="REJECT_REASON" maxlength="200" placeholder="{{ t('lvRejectPh') }}"><button class="action small danger" type="submit">{{ t('lvReject') }}</button></form>
+    {% endif %}
+    {% if r.STATUS in ('P', 'A') and can_cancel %}
+    <form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="cancel"><input type="hidden" name="LEAVE_ID" value="{{ r.LEAVE_ID }}">
+      <button class="action small" type="submit" data-confirm="{{ t('lvCancelAsk') }}">{{ t('lvCancel') }}</button></form>{% endif %}
+  </div>
+</div>
+{% endmacro %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/hr_leave.js') }}" defer></script>{% endblock %}

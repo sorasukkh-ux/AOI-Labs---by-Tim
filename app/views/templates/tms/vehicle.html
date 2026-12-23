@@ -7,11 +7,11 @@
 {{ page_head('🚚 ' ~ v.PLATE ~ (' · ' ~ v.VEH_NAME if v.VEH_NAME else ''), url_for('tms.trips') ~ '#tm-vehicles') }}
 <div class="card mb14">
   {% if v.GPS_ID %}
-  <p class="hr-meta">&#128752; {{ t('gpsBox') }} {{ v.GPS_ID }}{% if v.GPS_TIME %} · {{ t('tmLastSeen') }} {{ fmt_datetime(v.GPS_TIME) }}{% endif %}{% if v.GPS_IGN is not none %} · {{ t('gpsIgnOn') if v.GPS_IGN else t('gpsIgnOff') }}{% endif %}{% if v.GPS_SPEED is not none %} · {{ v.GPS_SPEED|num(0) }} km/h{% endif %}{% if v.GPS_POWER is not none %} · {{ v.GPS_POWER|num(1) }} V{% endif %}</p>
+  <p class="hr-meta">&#128752; {{ t('gpsBox') }} {{ v.GPS_ID }}{% if v.GPS_TIME %} · {{ t('tmLastSeen') }} {{ fmt_datetime(v.GPS_TIME) }}{% endif %}{% if v.get('GPS_IGN') is not none %} · {{ t('gpsIgnOn') if v.GPS_IGN else t('gpsIgnOff') }}{% endif %}{% if v.get('GPS_SPEED') is not none %} · {{ v.GPS_SPEED|num(0) }} km/h{% endif %}{% if v.get('GPS_POWER') is not none %} · {{ v.GPS_POWER|num(1) }} V{% endif %}</p>
   <form method="get" class="row-inline"><input type="date" name="day" value="{{ day }}" aria-label="{{ t('gpsDay') }}"><button class="action small" type="submit">{{ t('gpsShowDay') }}</button></form>
   <div id="tm-map" class="tm-map" data-route-url="{{ url_for('tms.vehicle_route', veh_id=v.VEH_ID) }}" data-route="{{ route|tojson }}"
-       data-last="{{ [v.GPS_LAT, v.GPS_LNG]|tojson if v.GPS_LAT is not none else 'null' }}" data-live="1"
-       data-home="{{ [v.HOME_LAT, v.HOME_LNG, v.HOME_RADIUS]|tojson if v.HOME_LAT is not none and v.HOME_RADIUS else 'null' }}"></div>
+       data-last="{{ [v.GPS_LAT, v.GPS_LNG]|tojson if v.get('GPS_LAT') is not none else 'null' }}" data-live="1"
+       data-home="{{ [v.HOME_LAT, v.HOME_LNG, v.HOME_RADIUS]|tojson if v.get('HOME_LAT') is not none and v.HOME_RADIUS else 'null' }}"></div>
   {% else %}<p class="notice warn">{{ t('gpsNoBox') }}</p>{% endif %}
   {% if not gps_ready %}<p class="notice warn">{{ t('gpsNotReady') }}</p>{% endif %}
 </div>
@@ -30,10 +30,10 @@
     <div><label class="field-label" for="gps-rad">{{ t('gpsRadius') }}</label><input type="number" id="gps-rad" name="HOME_RADIUS" value="{{ v.HOME_RADIUS|int if v.HOME_RADIUS else '' }}" min="0" max="100000" placeholder="500"></div>
   </div>
   <div class="two-col field-row">
-    <div><label class="field-label" for="gps-hlat">{{ t('gpsHomeLat') }}</label><input type="text" id="gps-hlat" name="HOME_LAT" value="{{ v.HOME_LAT if v.HOME_LAT is not none else '' }}" inputmode="decimal"></div>
-    <div><label class="field-label" for="gps-hlng">{{ t('gpsHomeLng') }}</label><input type="text" id="gps-hlng" name="HOME_LNG" value="{{ v.HOME_LNG if v.HOME_LNG is not none else '' }}" inputmode="decimal"></div>
+    <div><label class="field-label" for="gps-hlat">{{ t('gpsHomeLat') }}</label><input type="text" id="gps-hlat" name="HOME_LAT" value="{{ v.HOME_LAT if v.get('HOME_LAT') is not none else '' }}" inputmode="decimal"></div>
+    <div><label class="field-label" for="gps-hlng">{{ t('gpsHomeLng') }}</label><input type="text" id="gps-hlng" name="HOME_LNG" value="{{ v.HOME_LNG if v.get('HOME_LNG') is not none else '' }}" inputmode="decimal"></div>
   </div>
-  {% if v.GPS_LAT is not none %}<label class="checkline field-row"><input type="checkbox" name="HOME_FROM_TRUCK" value="1"><span>{{ t('gpsHomeFromTruck') }}</span></label>{% endif %}
+  {% if v.get('GPS_LAT') is not none %}<label class="checkline field-row"><input type="checkbox" name="HOME_FROM_TRUCK" value="1"><span>{{ t('gpsHomeFromTruck') }}</span></label>{% endif %}
   <p class="cap-note tight">{{ t('gpsSettingsNote') }}</p>
   {% if can_edit %}<button class="action primary full" type="submit" id="gps-save">{{ t('btnSave') }}</button>{% endif %}
   </fieldset>

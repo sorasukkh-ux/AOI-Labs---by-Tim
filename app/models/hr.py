@@ -31,10 +31,14 @@ DOC_MAX_PER_EMP, DOC_MAX_BYTES = 6, 8 * 1024 * 1024
 FACE = "FA"                                           # update 188: the worker's own photo (one per worker, required)
 CARD_QR_PREFIX = "AOI-EMP-"                          # update 184: the QR on the employee card
 ACTIVE, RESIGNED = "A", "R"
-STATUSES = ("P", "H", "W", "S", "K", "A")
-STATUS_KEYS = {"P": "hrStP", "H": "hrStH", "W": "hrStW", "S": "hrStS", "K": "hrStK", "A": "hrStA"}
-DAY_PART = {"P": 1.0, "H": 0.5, "W": 2.0, "S": 1.0, "K": 0.0, "A": 0.0}       # day rates paid
+STATUSES = ("P", "H", "W", "S", "K", "L", "U", "A")          # update 199: L annual leave, U unpaid leave
+STATUS_KEYS = {"P": "hrStP", "H": "hrStH", "W": "hrStW", "S": "hrStS", "K": "hrStK", "L": "hrStL", "U": "hrStU", "A": "hrStA"}
+DAY_PART = {"P": 1.0, "H": 0.5, "W": 2.0, "S": 1.0, "K": 1.0, "L": 1.0, "U": 0.0, "A": 0.0}   # day rates paid (S/K/L within quota)
 SICK_PAID_DAYS = 30
+LEAVE_TYPES = ("S", "K", "L", "U")                   # update 199: sick, personal business, annual, unpaid
+PAID_LEAVE = ("S", "K", "L")
+LEAVE_DEFAULTS = {"S": 30.0, "K": 3.0, "L": 6.0}      # Thai labour law: sick 30 paid, business 3 paid, annual 6 after 1 year
+LEAVE_COL = "AOITS_LEAVE"
 OT_X, OT_HOL_X, HOURS_PER_DAY = 1.5, 3.0, 8.0
 SSO_RATE, SSO_MAX = 5.0, 875.0                       # 2026: 5 % of the wage, wage ceiling 17,500 -> at most 875 a month
 PROBATION_DAYS = 90
@@ -226,11 +230,14 @@ def save_day(branch_id, day, form, ope_user):
             raise ValidationError("hrErrStatus")
         ot = _num(form.get("OT_" + key), 0, 16, "hrErrOt", 0) or 0
         ot_hol = _num(form.get("OTH_" + key), 0, 16, "hrErrOt", 0) or 0
-        if status in ("K", "A", "S"):
+        if status in ("K", "A", "S", "L", "U"):
             ot = ot_hol = 0
         row = {"STATUS": status, "OT_HRS": ot, "OT_HOL_HRS": ot_hol, "DAY_RATE": rate_on(emp, day),
                "NOTE": clean_text(form.get("NT_" + key), 100), "OPE_USER": ope_user, "LAST_UPDATE": now_utc()}
-        if col(ATT).find_one(where, NO_ID):
+        old = col(ATT).find_one(where, NO_ID)
+        if old and old.get("LEAVE_ID") and old.get("STATUS") != status:      # update 199: changed by hand
+            row.update({"LEAVE_ID": None, "LEAVE_TYPE": None})
+        if old:
             col(ATT).update_one(where, {"$set": row})
         else:
             row.update(where)
@@ -303,21 +310,62 @@ def settings(branch_id):
     b = col("AOIMS_SYSPARAM").find_one({"BRANCH_ID": branch_id}, NO_ID) or {}
     rate = b.get("SYSP_SSO_RATE")
     cap = b.get("SYSP_SSO_MAX")
-    return {"sso_rate": SSO_RATE if rate is None else float(rate), "sso_max": SSO_MAX if cap is None else float(cap)}
+    out = {"sso_rate": SSO_RATE if rate is None else float(rate), "sso_max": SSO_MAX if cap is None else float(cap)}
+    for t, d in LEAVE_DEFAULTS.items():                 # update 199: paid leave days a year
+        v = b.get("SYSP_LEAVE_" + t)
+        out["leave_" + t] = d if v is None else float(v)
+    return out
 
 
 def save_settings(branch_id, form, ope_user):
     rate = _num(form.get("SYSP_SSO_RATE"), 0, 20, "hrErrSso")
     cap = _num(form.get("SYSP_SSO_MAX"), 0, 100000, "hrErrSso")
-    col("AOIMS_SYSPARAM").update_one({"BRANCH_ID": branch_id}, {"$set": {
-        "SYSP_SSO_RATE": SSO_RATE if rate is None else rate, "SYSP_SSO_MAX": SSO_MAX if cap is None else cap,
-        "OPE_USER": ope_user, "LAST_UPDATE": now_utc()}})
+    values = {"SYSP_SSO_RATE": SSO_RATE if rate is None else rate, "SYSP_SSO_MAX": SSO_MAX if cap is None else cap,
+              "OPE_USER": ope_user, "LAST_UPDATE": now_utc()}
+    for t, d in LEAVE_DEFAULTS.items():                 # update 199
+        if "SYSP_LEAVE_" + t in form:
+            v = _num(form.get("SYSP_LEAVE_" + t), 0, 365, "hrErrLeaveQuota")
+            values["SYSP_LEAVE_" + t] = d if v is None else v
+    col("AOIMS_SYSPARAM").update_one({"BRANCH_ID": branch_id}, {"$set": values})
 
 
 def _sick_used_before(emp_id, start):
     """Paid sick days already used this calendar year before `start`."""
-    first = date(start.year, 1, 1).isoformat()
-    return col(ATT).count_documents({"EMP_ID": emp_id, "STATUS": "S", "WORK_DATE": {"$gte": first, "$lt": start.isoformat()}})
+    return leave_used(emp_id, start.year, "S", before=start)
+
+
+def _leave_of(a):
+    """(leave type, leave days) of one attendance row: a full leave day (S/K/L/U) or a half day (H + LEAVE_TYPE)."""
+    if a["STATUS"] in LEAVE_TYPES:
+        return a["STATUS"], 1.0
+    if a["STATUS"] == "H" and a.get("LEAVE_TYPE") in LEAVE_TYPES:
+        return a["LEAVE_TYPE"], 0.5
+    return None, 0.0
+
+
+def leave_used(emp_id, year, ltype, before=None):
+    """Leave days of one type taken in a calendar year (from the attendance, so ticks and approved leave count)."""
+    first, last = date(year, 1, 1).isoformat(), (before.isoformat() if before else date(year + 1, 1, 1).isoformat())
+    total = 0.0
+    for a in col(ATT).find({"EMP_ID": emp_id, "WORK_DATE": {"$gte": first, "$lt": last}}, NO_ID):
+        t, d = _leave_of(a)
+        if t == ltype:
+            total += d
+    return total
+
+
+def leave_quota(emp, year, branch_id=None, cfg=None):
+    """Paid days a year per type; annual leave only once the worker has worked a year (at the end of `year`)."""
+    cfg = cfg or settings(branch_id or emp.get("BRANCH_ID"))
+    out = {t: cfg["leave_" + t] for t in PAID_LEAVE}
+    start = emp.get("START_DATE")
+    try:
+        one_year = _day(start).replace(year=_day(start).year + 1) if start else None
+    except ValueError:                                  # 29 Feb
+        one_year = _day(start) + timedelta(days=365)
+    if not one_year or one_year > date(year, 12, 31):
+        out["L"] = 0.0
+    return out
 
 
 def _sso_used_in_month(emp_id, pid):
@@ -347,19 +395,25 @@ def compute(branch_id, pid):
     for emp_id in sorted(set(att) | set(advances)):
         emp = employee(emp_id) or {"EMP_ID": emp_id, "EMP_NAME": emp_id}
         days = sorted(att.get(emp_id, []), key=lambda a: a["WORK_DATE"])
-        sick_left = max(0, SICK_PAID_DAYS - _sick_used_before(emp_id, start))
+        quota = leave_quota(emp, start.year, branch_id, cfg)       # update 199: sick / business / annual paid days
+        left = {t: max(0.0, quota[t] - leave_used(emp_id, start.year, t, before=start)) for t in PAID_LEAVE}
         count = {s: 0.0 for s in STATUSES}
         wage = ot_pay = ot_hrs = ot_hol_hrs = 0.0
-        unpaid_sick = 0
+        unpaid_sick = unpaid_leave = 0.0
         for a in days:
             rate, status = float(a.get("DAY_RATE") or 0), a["STATUS"]
-            count[status] += 1
-            part = DAY_PART[status]
-            if status == "S":
-                if sick_left > 0:
-                    sick_left -= 1
-                else:
-                    part, unpaid_sick = 0.0, unpaid_sick + 1
+            count[status] = count.get(status, 0) + 1
+            part = DAY_PART.get(status, 0.0)
+            ltype, ldays = _leave_of(a)
+            if ltype in PAID_LEAVE:
+                paid = min(ldays, left[ltype])
+                left[ltype] -= paid
+                unpaid = ldays - paid
+                part = (0.5 if status == "H" else 0.0) + paid
+                if unpaid:
+                    unpaid_leave += unpaid
+                    if ltype == "S":
+                        unpaid_sick += unpaid
             wage += rate * part
             hourly = rate / HOURS_PER_DAY
             ot_hrs += a.get("OT_HRS") or 0
@@ -379,7 +433,8 @@ def compute(branch_id, pid):
         adv_left = round_half_up(sum(a["AMOUNT"] for a in advances.get(emp_id, [])) - adv_total, 2)
         rows.append({"EMP_ID": emp_id, "EMP_NAME": emp.get("EMP_NAME"), "NICK_NAME": emp.get("NICK_NAME"),
                      "DAYS_P": count["P"], "DAYS_H": count["H"], "DAYS_W": count["W"], "DAYS_S": count["S"],
-                     "DAYS_K": count["K"], "DAYS_A": count["A"], "SICK_UNPAID": unpaid_sick,
+                     "DAYS_K": count["K"], "DAYS_L": count["L"], "DAYS_U": count["U"], "DAYS_A": count["A"],
+                     "SICK_UNPAID": unpaid_sick, "LEAVE_UNPAID": unpaid_leave,
                      "WORK_DAYS": count["P"] + count["H"] * 0.5 + count["W"],
                      "WAGE": wage, "OT_HRS": round_half_up(ot_hrs, 2), "OT_HOL_HRS": round_half_up(ot_hol_hrs, 2), "OT_PAY": ot_pay,
                      "GROSS": gross, "SSO": sso, "SSO_EMPLOYER": sso, "ADVANCE": round_half_up(adv_total, 2), "ADV_IDS": adv_ids,
@@ -702,3 +757,150 @@ def send_payslip_email(pay_id):
     problem = mailer.send(to, "%s %s %s" % (th("hrSlipTitle"), name, period), text, html, attachments)
     col(PAY).update_one({"PAY_ID": pay_id}, {"$set": {"EMAIL_SENT": now_utc() if problem is None else None, "EMAIL_ERROR": problem}})
     return "hrSlipEmailSent" if problem is None else problem
+
+
+# ---------- update 199: leave requests (entered by the supervisor / HR, approved by a manager) ----------
+def _leave_days(frm, to, part):
+    return 0.5 if part in ("AM", "PM") else float((to - frm).days + 1)
+
+
+def add_leave(branch_id, form, ope_user, photo=None, approve_now=False):
+    emp = employee(form.get("EMP_ID"))
+    if not emp or emp["BRANCH_ID"] != branch_id:
+        raise ValidationError("hrErrEmp")
+    ltype = form.get("LEAVE_TYPE")
+    if ltype not in LEAVE_TYPES:
+        raise ValidationError("lvErrType")
+    frm = _day(form.get("FROM_DATE"))
+    to = _day(form.get("TO_DATE") or form.get("FROM_DATE"))
+    if to < frm or (to - frm).days > 60:
+        raise ValidationError("lvErrDates")
+    part = form.get("PART") if form.get("PART") in ("FULL", "AM", "PM") else "FULL"
+    if part != "FULL" and to != frm:
+        raise ValidationError("lvErrHalf")
+    for d in range((to - frm).days + 1):
+        if is_locked(branch_id, frm + timedelta(days=d)):
+            raise ValidationError("hrErrLocked")
+    clash = [x for x in col(LEAVE_COL).find({"EMP_ID": emp["EMP_ID"], "STATUS": {"$in": ["P", "A"]}}, NO_ID)
+             if not (x["TO_DATE"] < frm.isoformat() or x["FROM_DATE"] > to.isoformat())]
+    if clash:
+        raise ValidationError("lvErrOverlap", id=clash[0]["LEAVE_ID"])
+    doc = {"LEAVE_ID": "LV%06d" % Counter.next("LEAVE"), "BRANCH_ID": branch_id, "EMP_ID": emp["EMP_ID"],
+           "EMP_NAME": emp.get("EMP_NAME"), "LEAVE_TYPE": ltype, "FROM_DATE": frm.isoformat(), "TO_DATE": to.isoformat(),
+           "PART": part, "DAYS": _leave_days(frm, to, part), "REASON": clean_text(form.get("REASON"), 255),
+           "ATTACH": None, "STATUS": "P", "APPROVER": None, "APPROVE_DATE": None, "REJECT_REASON": None, "LINE_SENT": None}
+    if photo:
+        import base64
+        if len(photo) > 5 * 1024 * 1024:
+            raise ValidationError("lvErrFile")
+        doc["ATTACH"] = base64.b64encode(_jpeg(photo)).decode("ascii")
+    doc.update(audit_new(ope_user))
+    col(LEAVE_COL).insert_one(dict(doc))
+    if approve_now:
+        approve_leave(branch_id, doc["LEAVE_ID"], ope_user)
+    return leave(doc["LEAVE_ID"])
+
+
+def leave(leave_id):
+    return col(LEAVE_COL).find_one({"LEAVE_ID": leave_id}, NO_ID)
+
+
+def leaves(branch_id, emp_id=None, year=None, status=None, limit=200):
+    find = {"BRANCH_ID": branch_id}
+    if emp_id:
+        find["EMP_ID"] = emp_id
+    rows = []
+    for r in col(LEAVE_COL).find(find, NO_ID):
+        if (not year or r["FROM_DATE"][:4] == str(year)) and (not status or r["STATUS"] in status):
+            r["HAS_ATTACH"] = bool(r.pop("ATTACH", None))
+            rows.append(r)
+    return sorted(rows, key=lambda r: (r["STATUS"] != "P", r["FROM_DATE"]), reverse=False)[:limit]
+
+
+def approve_leave(branch_id, leave_id, ope_user):
+    """Fills the attendance of every day of the leave (full day: S/K/L/U; half day: H + LEAVE_TYPE)."""
+    lv = leave(leave_id)
+    if not lv or lv["BRANCH_ID"] != branch_id or lv["STATUS"] != "P":
+        raise ValidationError("lvErrState")
+    frm, to = _day(lv["FROM_DATE"]), _day(lv["TO_DATE"])
+    days = [frm + timedelta(days=d) for d in range((to - frm).days + 1)]
+    if any(is_locked(branch_id, d) for d in days):
+        raise ValidationError("hrErrLocked")
+    emp = employee(lv["EMP_ID"]) or {}
+    for d in days:
+        where = {"BRANCH_ID": branch_id, "WORK_DATE": d.isoformat(), "EMP_ID": lv["EMP_ID"]}
+        half = lv["PART"] in ("AM", "PM")
+        row = {"STATUS": "H" if half else lv["LEAVE_TYPE"], "LEAVE_TYPE": lv["LEAVE_TYPE"], "LEAVE_ID": leave_id,
+               "OT_HRS": 0, "OT_HOL_HRS": 0, "DAY_RATE": rate_on(emp, d) if emp else 0,
+               "NOTE": ("%s %s" % (leave_id, lv.get("REASON") or ""))[:100], "OPE_USER": ope_user, "LAST_UPDATE": now_utc()}
+        if col(ATT).find_one(where, NO_ID):
+            col(ATT).update_one(where, {"$set": row})
+        else:
+            row.update(where, REGIST_DATE=now_utc())
+            col(ATT).insert_one(row)
+    col(LEAVE_COL).update_one({"LEAVE_ID": leave_id}, {"$set": {"STATUS": "A", "APPROVER": ope_user, "APPROVE_DATE": now_utc()}})
+    _leave_line(leave(leave_id))
+    return leave(leave_id)
+
+
+def reject_leave(branch_id, leave_id, ope_user, reason):
+    lv = leave(leave_id)
+    if not lv or lv["BRANCH_ID"] != branch_id or lv["STATUS"] != "P":
+        raise ValidationError("lvErrState")
+    col(LEAVE_COL).update_one({"LEAVE_ID": leave_id}, {"$set": {"STATUS": "R", "APPROVER": ope_user, "APPROVE_DATE": now_utc(),
+                                                                 "REJECT_REASON": clean_text(reason, 200)}})
+    _leave_line(leave(leave_id))
+
+
+def cancel_leave(branch_id, leave_id, ope_user):
+    """A pending or approved leave is cancelled; the attendance it filled is removed (not in a confirmed period)."""
+    lv = leave(leave_id)
+    if not lv or lv["BRANCH_ID"] != branch_id or lv["STATUS"] not in ("P", "A"):
+        raise ValidationError("lvErrState")
+    if lv["STATUS"] == "A":
+        rows = list(col(ATT).find({"LEAVE_ID": leave_id}, NO_ID))
+        if any(is_locked(branch_id, r["WORK_DATE"]) for r in rows):
+            raise ValidationError("hrErrLocked")
+        col(ATT).delete_many({"LEAVE_ID": leave_id})
+    col(LEAVE_COL).update_one({"LEAVE_ID": leave_id}, {"$set": {"STATUS": "C", "LAST_UPDATE": now_utc(), "OPE_USER": ope_user}})
+
+
+def leave_attach(leave_id, branch_id):
+    import base64
+    lv = col(LEAVE_COL).find_one({"LEAVE_ID": leave_id, "BRANCH_ID": branch_id}, NO_ID)
+    return base64.b64decode(lv["ATTACH"]) if lv and lv.get("ATTACH") else None
+
+
+def leave_summary(emp, year):
+    """Per type: quota (paid days), used (attendance), pending (requests not approved yet), remaining."""
+    quota = leave_quota(emp, year)
+    pending = {t: 0.0 for t in LEAVE_TYPES}
+    for r in col(LEAVE_COL).find({"EMP_ID": emp["EMP_ID"], "STATUS": "P"}, {"_id": 0, "ATTACH": 0}):
+        if r["FROM_DATE"][:4] == str(year):
+            pending[r["LEAVE_TYPE"]] += float(r.get("DAYS") or 0)
+    out = []
+    for t in LEAVE_TYPES:
+        used = leave_used(emp["EMP_ID"], year, t)
+        q = quota.get(t)
+        out.append({"type": t, "quota": q, "used": used, "pending": pending[t],
+                    "left": None if q is None else max(0.0, q - used),
+                    "used_pct": 0 if not q else min(100, round(used * 100 / q)),
+                    "pending_pct": 0 if not q else max(0, min(100 - min(100, round(used * 100 / q)), round(pending[t] * 100 / q)))})
+    return out
+
+
+def _leave_line(lv):
+    """The answer to the worker's LINE (when linked)."""
+    from . import notify
+    from ..i18n import t_in
+    emp = employee(lv["EMP_ID"]) or {}
+    uid = (emp.get("LINE_USER_ID") or "").strip()
+    if not notify.configured() or not notify.USER_ID.match(uid):
+        return None
+    span = lv["FROM_DATE"][8:10] + "/" + lv["FROM_DATE"][5:7] + ("" if lv["TO_DATE"] == lv["FROM_DATE"] else " - " + lv["TO_DATE"][8:10] + "/" + lv["TO_DATE"][5:7])
+    key = "lvLineApproved" if lv["STATUS"] == "A" else "lvLineRejected"
+    text = t_in("th", key).format(name=emp.get("EMP_NAME") or "", type=t_in("th", "lvType_" + lv["LEAVE_TYPE"]), span=span,
+                                  days=("%g" % lv["DAYS"]), reason=lv.get("REJECT_REASON") or "-")
+    ok = notify._push(uid, text) is None
+    col(LEAVE_COL).update_one({"LEAVE_ID": lv["LEAVE_ID"]}, {"$set": {"LINE_SENT": now_utc() if ok else None}})
+    return ok

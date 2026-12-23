@@ -2066,3 +2066,19 @@ body.tm-driver { max-width: 520px; }
 .tf-steps { font-size: 13px; padding-left: 20px; }
 .tf-secret { font-size: 12px; overflow-wrap: anywhere; }
 .tm-alert-text { white-space: pre-line; overflow-wrap: anywhere; }
+
+/* update 199: leave management */
+.lv-emp { display: flex; gap: 14px; align-items: center; }
+.lv-years { display: flex; gap: 6px; margin: 8px 0 12px; }
+.lv-bar-box { padding: 10px 0; border-bottom: 1px solid var(--border); }
+.lv-bar-head, .lv-bar-foot { display: flex; justify-content: space-between; font-size: 13px; }
+.lv-bar-foot { font-size: 12px; color: var(--text-muted); }
+.lv-bar { display: flex; height: 12px; background: #d9dee5; border-radius: 6px; overflow: hidden; margin: 6px 0; }
+.lv-used { background: #16c172; display: block; width: 0; }
+.lv-pend { background: #f5c518; display: block; width: 0; }
+.badge.lv-st-P { background: var(--warn-bg); color: var(--warn-text); }
+.badge.lv-st-A { background: var(--ok-bg); color: var(--ok-text); }
+.badge.lv-st-R { background: var(--pink-bg); color: var(--pink-text); }
+.badge.lv-st-C { background: var(--closed-bg); color: var(--closed-text); }
+.lv-reject { display: flex; gap: 4px; }
+.lv-reject input { min-width: 120px; }

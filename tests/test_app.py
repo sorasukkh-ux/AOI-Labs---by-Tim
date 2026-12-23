@@ -316,7 +316,7 @@ class Administration(Base):
         rows = {r["MENU_CODE"]: r for r in self.db("AOIMS_ROLEAUTH") if r["ROLE_CODE"] == "SUPERVISOR"}
         self.assertTrue(rows["SV_SERVICE"]["CAN_VIEW"] and rows["SV_SERVICE"]["CAN_CREATE"])
         self.assertFalse(rows["AD_USER"]["CAN_EDIT"])                    # dropped: the screen cannot be viewed
-        self.assertEqual(len(rows), 29)                                  # one row per menu (update 31: SCADA, 141: printers, 176: HR x3, 193: TMS)
+        self.assertEqual(len(rows), 30)                                  # one row per menu (31: SCADA, 141: printers, 176: HR x3, 193: TMS, 199: leave)
         self.assertIn("already exists", self.post("/admin/roles/save", data, "/admin/roles/").get_data(as_text=True))
 
     def test_role_in_use_cannot_be_made_inactive_and_admin_stays_full(self):
@@ -8293,3 +8293,84 @@ class Update197(Base):
                 reply, result, _ = line_link.answer_text("U" + "d" * 32, "LINK USR-admin-" + code)
         self.assertEqual(result, "linked_user")
         self.assertEqual([u for u in self.db("AOIMS_USER") if u["USER_ID"] == "admin"][0]["LINE_USER_ID"], "U" + "d" * 32)
+
+
+class Update198(Base):
+    """Truck page before any GPS data (a new truck, or an IMEI with no position yet) - was a 500."""
+
+    def test_empty_truck_page(self):
+        self.login("admin", "factory1")
+        self.post("/tms", {"PLATE": "ทด123456", "VEH_TYPE": "6W"}, "/tms")
+        self.assertEqual(self.client.get("/tms/vehicle/V001").status_code, 200)
+        with self.app.app_context():
+            col("AOIMS_VEHICLE").update_one({"VEH_ID": "V001"}, {"$set": {"GPS_ID": "880001"}})
+        r = self.client.get("/tms/vehicle/V001")
+        self.assertEqual(r.status_code, 200)
+        self.assertIn('data-last="null"', r.get_data(as_text=True))
+
+
+class Update199(Base):
+    """Leave management: request (supervisor), approve -> attendance filled, quotas (sick 30 / business 3 paid,
+    annual after a year), half days, pay, reject / cancel, LINE answer, settings."""
+
+    def _emp(self, start="2025-01-01"):
+        self.login("admin", "factory1")
+        self.post("/hr/employees/new", {"EMP_NAME": "สมหมาย", "START_DATE": start, "PROBATION_DAYS": "0", "DAY_RATE": "400", "SSO_FLG": ""},
+                  "/hr/employees/new")
+
+    def test_flow_and_pay(self):
+        import datetime as dt
+        from app.models import hr
+        self._emp()
+        page = self.text("/hr/leave?emp=E0001&year=2026")
+        self.assertIn('id="lv-form"', page)
+        self.assertIn("ลาพักร้อน", page)
+        with mock.patch("app.models.hr.today_local", return_value=dt.date(2026, 12, 20)):
+            self.post("/hr/leave", {"action": "add", "EMP_ID": "E0001", "LEAVE_TYPE": "K", "FROM_DATE": "2026-12-16", "TO_DATE": "2026-12-19",
+                                    "PART": "FULL", "REASON": "งานบวช"}, "/hr/leave")
+            lv = self.db("AOITS_LEAVE")[0]
+            self.assertEqual((lv["STATUS"], lv["DAYS"]), ("P", 4.0))
+            r = self.post("/hr/leave", {"action": "add", "EMP_ID": "E0001", "LEAVE_TYPE": "S", "FROM_DATE": "2026-12-18"}, "/hr/leave")
+            self.assertEqual(len(self.db("AOITS_LEAVE")), 1)                          # overlap refused
+            self.post("/hr/leave", {"action": "approve", "LEAVE_ID": lv["LEAVE_ID"]}, "/hr/leave")
+            att = sorted(self.db("AOITS_ATTEND"), key=lambda a: a["WORK_DATE"])
+            self.assertEqual([a["STATUS"] for a in att], ["K"] * 4)
+            self.post("/hr/leave", {"action": "add", "EMP_ID": "E0001", "LEAVE_TYPE": "L", "FROM_DATE": "2026-12-20", "PART": "AM",
+                                    "APPROVE_NOW": "1"}, "/hr/leave")
+        a20 = [a for a in self.db("AOITS_ATTEND") if a["WORK_DATE"] == "2026-12-20"][0]
+        self.assertEqual((a20["STATUS"], a20["LEAVE_TYPE"]), ("H", "L"))
+        with self.app.app_context():
+            r = [x for x in hr.compute("factory1", "2026-12-2")["rows"] if x["EMP_ID"] == "E0001"][0]
+            # business: 3 paid + 1 unpaid; annual half day: worked 0.5 + paid 0.5 -> 4 x 400
+            self.assertEqual((r["WAGE"], r["LEAVE_UNPAID"], r["DAYS_K"]), (1600.0, 1.0, 4.0))
+            emp = hr.employee("E0001")
+            s = {q["type"]: q for q in hr.leave_summary(emp, 2026)}
+            self.assertEqual((s["K"]["used"], s["K"]["left"], s["L"]["quota"], s["L"]["used"], s["S"]["quota"]), (4.0, 0.0, 6.0, 0.5, 30.0))
+        lv2 = [x for x in self.db("AOITS_LEAVE") if x["LEAVE_TYPE"] == "L"][0]
+        self.post("/hr/leave", {"action": "cancel", "LEAVE_ID": lv2["LEAVE_ID"]}, "/hr/leave")
+        self.assertEqual([a for a in self.db("AOITS_ATTEND") if a["WORK_DATE"] == "2026-12-20"], [])
+
+    def test_new_worker_quota_reject_line_settings(self):
+        import datetime as dt
+        from app.models import hr
+        self._emp(start="2026-06-01")
+        with self.app.app_context():
+            self.assertEqual(hr.leave_quota(hr.employee("E0001"), 2026)["L"], 0.0)           # not a year yet
+            self.assertEqual(hr.leave_quota(hr.employee("E0001"), 2027)["L"], 6.0)
+            hr.col(hr.EMP).update_one({"EMP_ID": "E0001"}, {"$set": {"LINE_USER_ID": "U" + "e" * 32}})
+        with mock.patch.dict(os.environ, {"AOI_LINE_CHANNEL_TOKEN": "tok"}), mock.patch("app.models.notify._push", return_value=None) as push, \
+                mock.patch("app.models.hr.today_local", return_value=dt.date(2026, 12, 20)):
+            self.post("/hr/leave", {"action": "add", "EMP_ID": "E0001", "LEAVE_TYPE": "S", "FROM_DATE": "2026-12-17",
+                                    "ATTACH": (io.BytesIO(_tiny_jpeg()), "cert.jpg")}, "/hr/leave")
+            lv = self.db("AOITS_LEAVE")[0]
+            self.assertIn("/hr/leave/%s.jpg" % lv["LEAVE_ID"], self.text("/hr/leave?emp=E0001"))
+            self.post("/hr/leave", {"action": "reject", "LEAVE_ID": lv["LEAVE_ID"], "REJECT_REASON": "ไม่มีใบรับรอง"}, "/hr/leave")
+        self.assertIn("ไม่ได้รับอนุมัติ", push.call_args.args[1])
+        self.assertEqual(self.db("AOITS_LEAVE")[0]["STATUS"], "R")
+        self.assertEqual(self.db("AOITS_ATTEND"), [])
+        self.post("/hr/payroll", {"action": "settings", "period": "2026-12-2", "SYSP_SSO_RATE": "5", "SYSP_SSO_MAX": "875", "SYSP_LEAVE_K": "5"}, "/hr/payroll")
+        with self.app.app_context():
+            self.assertEqual(hr.settings("factory1")["leave_K"], 5.0)
+        self.logout()
+        self.login("somchai.k", "factory1")                                              # operator: no HR
+        self.assertEqual(self.client.get("/hr/leave").status_code, 403)

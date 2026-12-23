@@ -16,7 +16,7 @@
   {% for p in r.rows %}
   <div class="card hr-pay-card">
     <div class="hr-pay-head"><span><b>{{ p.EMP_NAME }}</b>{% if p.NICK_NAME %} ({{ p.NICK_NAME }}){% endif %}</span><span class="hr-pay-net">{{ p.NET|num }}</span></div>
-    <p class="hr-meta">{{ t('hrDaysDetail', p=p.DAYS_P|num(0), h=p.DAYS_H|num(0), w=p.DAYS_W|num(0), s=p.DAYS_S|num(0), k=p.DAYS_K|num(0), a=p.DAYS_A|num(0)) }}{% if p.SICK_UNPAID %} · {{ t('hrSickUnpaid', n=p.SICK_UNPAID) }}{% endif %}</p>
+    <p class="hr-meta">{{ t('hrDaysDetail', p=p.DAYS_P|num(0), h=p.DAYS_H|num(0), w=p.DAYS_W|num(0), s=p.DAYS_S|num(0), k=p.DAYS_K|num(0), l=(p.DAYS_L or 0)|num(0), u=(p.DAYS_U or 0)|num(0), a=p.DAYS_A|num(0)) }}{% if p.SICK_UNPAID %} · {{ t('hrSickUnpaid', n=p.SICK_UNPAID) }}{% endif %}</p>
     <div class="hr-pay-grid">
       <span>{{ t('hrWage') }} ({{ p.WORK_DAYS|num(1) }} {{ t('hrDays') }})</span><b>{{ p.WAGE|num }}</b>
       <span>OT{% if p.OT_HRS or p.OT_HOL_HRS %} {{ (p.OT_HRS + p.OT_HOL_HRS)|num(1) }} h{% endif %}</span><b>{{ p.OT_PAY|num }}</b>
@@ -93,6 +93,10 @@
     <div class="two-col field-row">
       <div><label class="field-label" for="hr-sso-rate">{{ t('hrSsoRate') }}</label><input type="number" id="hr-sso-rate" name="SYSP_SSO_RATE" min="0" max="20" step="0.01" value="{{ cfg.sso_rate|plain }}"></div>
       <div><label class="field-label" for="hr-sso-max">{{ t('hrSsoMax') }}</label><input type="number" id="hr-sso-max" name="SYSP_SSO_MAX" min="0" step="1" value="{{ cfg.sso_max|plain }}"></div>
+    </div>
+    <p class="field-label mt6">{{ t('hrLeaveSettings') }}</p>
+    <div class="two-col field-row">
+      {% for k in ('S', 'K', 'L') %}<div><label class="field-label" for="hr-lv-{{ k }}">{{ t('lvType_' ~ k) }}</label><input type="number" id="hr-lv-{{ k }}" name="SYSP_LEAVE_{{ k }}" min="0" max="365" step="0.5" value="{{ cfg['leave_' ~ k]|plain }}"></div>{% endfor %}
     </div>
     <p class="cap-note tight">{{ t('hrRulesNote') }}</p>
     {% if can_settings %}<button class="action" type="submit">{{ t('btnSave') }}</button>{% endif %}

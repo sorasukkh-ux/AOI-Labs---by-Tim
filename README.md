@@ -340,6 +340,24 @@ are kept in `AOITS_SYSLOG` (14 days), the checks in `AOITS_HEALTH` (7 days).
 customer's LINE when "Also send to the customer's LINE" is ticked (shown for customers linked to LINE); "Send to LINE
 only" sends without printing. The same public https address is needed as for the queue QR (update 47).
 
+## Leave management (update 199, DB 1.95)
+
+HR > **การลา** (HR_LEAVE; seed: MANAGER vcead, ACCOUNT v): pick a worker (photo card), enter a leave (type, full /
+morning / afternoon, dates, reason, photo e.g. medical certificate; "approve now" for approvers), yearly bars per type
+(used green, waiting yellow, remaining), history, and a waiting list to approve / reject (with reason) / cancel.
+- Types and paid days a year (Thai labour law defaults, Payroll > settings SYSP_LEAVE_S/K/L): sick 30, business 3,
+  annual 6 once the worker has worked a year, unpaid. Over the quota: unpaid.
+- Approve fills Daily Attendance (S / K / L / U, or H + LEAVE_TYPE for a half day) with LEAVE_ID; cancel removes it;
+  a confirmed period cannot change. Used days count from attendance, so ticks made by hand count too.
+- Pay: business leave (K) is now paid within its 3 days (was unpaid); attendance has the new statuses L and U.
+- The worker gets the answer by LINE (approved / not approved + reason) when linked.
+
+## Truck page 500 fix (update 198, DB 1.94)
+
+A truck with no GPS data yet (new truck, or an IMEI that has not sent a position) gave a 500 on its 🛰️ page: the
+template tested missing fields with `is not none` (an undefined field is not None) and then formatted them.
+The page now reads them with `v.get(...)`.
+
 ## GPS boxes in the trucks via Traccar (update 197, DB 1.94)
 
 - **Server**: `AOI_TRACCAR=1` in `.env`, then `bash start.sh install-service` -> Traccar in Docker (container

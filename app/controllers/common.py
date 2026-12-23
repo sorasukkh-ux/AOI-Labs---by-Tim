@@ -35,6 +35,7 @@ MENU_ENDPOINTS = {
     "HR_EMP": "hr.employee_list",                         # update 176: HR
     "HR_ATTEND": "hr.attendance",
     "HR_PAY": "hr.payroll",
+    "HR_LEAVE": "hr.leave_page",                          # update 199
 }
 
 

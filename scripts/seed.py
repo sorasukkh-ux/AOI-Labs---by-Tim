@@ -86,7 +86,7 @@ MENUS = [  # MENU_CODE, MENU_NAME, MENU_GROUP, MENU_SUBGROUP, MENU_SEQ
     ("AD_LINEMSG", "LINE Message Maintenance", "AD", "CUST", 6),
     ("AD_PRINTER", "Printer Maintenance", "AD", "MILL", 3),          # update 141: server printing
     ("HR_EMP", "Employees", "HR", "", 1), ("HR_ATTEND", "Daily Attendance", "HR", "", 2),   # update 176: HR
-    ("HR_PAY", "Payroll", "HR", "", 3),
+    ("HR_PAY", "Payroll", "HR", "", 3), ("HR_LEAVE", "Leave", "HR", "", 4),   # update 199
 ]
 ROLES = [("ADMIN", "Administrator", "Full access to every screen"),
          ("MANAGER", "Manager", "Runs service and inventory, approves prices"),
@@ -98,13 +98,13 @@ ROLE_AUTH = {
                 "AD_MILLANALYSIS": "v", "AD_LINEMSG": "ve", "AD_PRINTER": "ve", "IV_LIST": "vced", "IV_HISTORY": "v", "IV_DASHBOARD": "v", "FN_PRICING": "vea",
                 "FN_MARGIN": "ve", "FN_ACCOUNT": "v", "FN_MARKETING": "ve", "FN_INVEST": "vce", "AD_CUSTOMER": "vced", "AD_MILLTIME": "ve",
                 "AD_MILLPROD": "ve", "AD_USER": "v", "AT_AI": "vc", "AT_HARDWARE": "vcea", "AT_ELECTRIC": "vcea",
-                "AT_MACHINE": "v", "AT_SCADA": "v", "HR_EMP": "vce", "HR_ATTEND": "vce", "HR_PAY": "vcead", "SV_TMS": "vced"},
+                "AT_MACHINE": "v", "AT_SCADA": "v", "HR_EMP": "vce", "HR_ATTEND": "vce", "HR_PAY": "vcead", "SV_TMS": "vced", "HR_LEAVE": "vcead"},
     "OPERATOR": {"SV_SERVICE": "vce", "SV_PRICE": "v", "SV_MILLSTATUS": "ve", "SV_BSSTATUS": "ve",
                  "IV_LIST": "vce", "IV_HISTORY": "v", "AD_CUSTOMER": "vce", "AT_HARDWARE": "ve", "AT_ELECTRIC": "vc",
                  "AT_MACHINE": "v", "AT_SCADA": "v", "SV_TMS": "vce"},
     "ACCOUNT": {"SV_PRICE": "v", "SV_BSSTATUS": "ve", "AD_MILLANALYSIS": "v", "IV_DASHBOARD": "v", "FN_PRICING": "v",
                 "FN_MARGIN": "v", "FN_ACCOUNT": "vced", "FN_MARKETING": "v", "FN_INVEST": "vced", "AT_AI": "v", "AT_ELECTRIC": "va",
-                "AT_MACHINE": "v", "HR_EMP": "v", "HR_ATTEND": "v", "HR_PAY": "vce"},
+                "AT_MACHINE": "v", "HR_EMP": "v", "HR_ATTEND": "v", "HR_PAY": "vce", "HR_LEAVE": "v"},
 }
 USERS = [  # USER_ID, USER_NAME, ROLE_CODE, BRANCH_ID, MOBILE_NO, USER_STATUS
     ("admin", "ผู้ดูแลระบบหลัก", "ADMIN", "ALL", "081-000-0001", "A"),
