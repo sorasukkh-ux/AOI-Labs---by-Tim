@@ -8462,3 +8462,26 @@ class Update202b(Base):
                         stderr=b"scanimage: rounded value of resolution from 200 to 150\\n")):
             aoi_grader.scan(cfg)
         self.assertEqual(cfg["dpi"], 150)
+
+
+class Update203(Base):
+    """Attendance & leave calendar dashboard: cells per day, pending stripes, today's numbers, donut by type."""
+
+    def test_calendar(self):
+        import datetime as dt
+        self.login("admin", "factory1")
+        for name in ("สมหมาย", "สมศรี"):
+            self.post("/hr/employees/new", {"EMP_NAME": name, "START_DATE": "2025-01-01", "PROBATION_DAYS": "0", "DAY_RATE": "400"},
+                      "/hr/employees/new")
+        day = dt.date(2026, 12, 18)
+        with mock.patch("app.models.hr.today_local", return_value=day), mock.patch("app.controllers.hr.today_local", return_value=day):
+            self.post("/hr/attendance", {"date": "2026-12-18", "ST_E0001": "P", "ST_E0002": "S"}, "/hr/attendance")
+            self.post("/hr/leave", {"action": "add", "EMP_ID": "E0001", "LEAVE_TYPE": "L", "FROM_DATE": "2026-12-21", "TO_DATE": "2026-12-22"}, "/hr/leave")
+            page = self.text("/hr/leave/calendar?month=2026-12")
+        self.assertIn('id="hc-hero"', page)
+        self.assertEqual(page.count('class="c-pend'), 2)
+        self.assertIn('class="c-S hc-today"', page)
+        self.assertIn('class="hc-arc a-S"', page)
+        self.assertIn("50%", page)                          # 1 present of 2 recorded
+        self.assertIn('id="lv-cal-link"', self.text("/hr/leave"))
+        self.assertEqual(self.client.get("/hr/leave/calendar?month=2026-12&span=3").status_code, 200)

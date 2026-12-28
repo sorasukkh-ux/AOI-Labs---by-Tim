@@ -904,3 +904,81 @@ def _leave_line(lv):
     ok = notify._push(uid, text) is None
     col(LEAVE_COL).update_one({"LEAVE_ID": lv["LEAVE_ID"]}, {"$set": {"LINE_SENT": now_utc() if ok else None}})
     return ok
+
+
+# ---------- update 203: attendance & leave calendar (dashboard) ----------
+def team_calendar(branch_id, first, days):
+    """{days: [date], rows: [{emp, cells: [{status, leave, pending, note}], totals}], kpi, by_type} for `days` days from
+    `first`. Cells come from the attendance (approved leave is in it) plus leave requests still waiting."""
+    from collections import Counter as _C
+    last = first + timedelta(days=days - 1)
+    span = [first + timedelta(days=i) for i in range(days)]
+    emps = employees(branch_id)
+    att = {}
+    for a in col(ATT).find({"BRANCH_ID": branch_id, "WORK_DATE": {"$gte": first.isoformat(), "$lte": last.isoformat()}}, NO_ID):
+        att[(a["EMP_ID"], a["WORK_DATE"])] = a
+    pend = {}
+    for lv in col(LEAVE_COL).find({"BRANCH_ID": branch_id, "STATUS": "P"}, {"_id": 0, "ATTACH": 0}):
+        d, end = _day(lv["FROM_DATE"]), _day(lv["TO_DATE"])
+        while d <= end:
+            pend[(lv["EMP_ID"], d.isoformat())] = lv
+            d += timedelta(days=1)
+    today = today_local().isoformat()
+    kpi = {"present": 0, "leave": 0, "absent": 0, "none": 0, "pending": col(LEAVE_COL).count_documents({"BRANCH_ID": branch_id, "STATUS": "P"})}
+    by_type = _C()
+    worked = recorded = 0.0                              # update 203: attendance rate of the range
+    rows = []
+    for e in emps:
+        cells, tot = [], _C()
+        for d in span:
+            key = (e["EMP_ID"], d.isoformat())
+            a, p = att.get(key), pend.get(key)
+            st = a["STATUS"] if a else None
+            lt, ld = _leave_of(a) if a else (None, 0.0)
+            if lt:
+                tot[lt] += ld
+                by_type[lt] += ld
+            if st == "A":
+                tot["A"] += 1
+            if st:
+                recorded += 1
+                worked += 1.0 if st in ("P", "W") else (0.5 if st == "H" and lt else (1.0 if st == "H" else 0.0))
+            cells.append({"status": st, "leave": lt, "half": st == "H" and bool(lt), "pending": p["LEAVE_TYPE"] if p and not a else None,
+                          "note": (a or {}).get("NOTE") or (p or {}).get("REASON") or "", "today": d.isoformat() == today,
+                          "ot": ((a or {}).get("OT_HRS") or 0) + ((a or {}).get("OT_HOL_HRS") or 0)})
+            if d.isoformat() == today:
+                if st in ("P", "W") or (st == "H" and not lt):
+                    kpi["present"] += 1
+                elif lt:
+                    kpi["leave"] += 1
+                elif st == "A":
+                    kpi["absent"] += 1
+                else:
+                    kpi["none"] += 1
+        rows.append({"emp": e, "cells": cells, "leave_days": sum(v for k, v in tot.items() if k in LEAVE_TYPES), "absent": tot["A"]})
+    weeks = []
+    for i, d in enumerate(span):
+        if i == 0 or d.weekday() == 0:
+            weeks.append({"start": d, "n": 0})
+        weeks[-1]["n"] += 1
+    months = []
+    for d in span:
+        if not months or months[-1]["key"] != d.strftime("%Y-%m"):
+            months.append({"key": d.strftime("%Y-%m"), "month": d.month, "year": d.year, "n": 0})
+        months[-1]["n"] += 1
+    import math
+    total_leave = sum(by_type.get(t, 0.0) for t in LEAVE_TYPES)
+    donut, start, circ = [], 0.0, 2 * math.pi * 40           # SVG circle r=40: dash lengths per type
+    for t in LEAVE_TYPES:
+        v = by_type.get(t, 0.0)
+        if v and total_leave:
+            share = v / total_leave
+            donut.append({"type": t, "days": v, "pct": round(100 * share, 1), "dash": round(share * circ, 2),
+                          "gap": round(circ - share * circ, 2), "offset": round(-start * circ, 2)})
+            start += share
+    top = sorted(rows, key=lambda r: -r["leave_days"])[:3]
+    kpi.update(rate=round(100.0 * worked / recorded, 1) if recorded else None, leave_total=total_leave,
+               absent_total=sum(r["absent"] for r in rows))
+    return {"days": span, "weeks": weeks, "months": months, "rows": rows, "kpi": kpi, "donut": donut,
+            "top": [r for r in top if r["leave_days"]],
+            "by_type": {t: by_type.get(t, 0.0) for t in LEAVE_TYPES}, "today": today, "staff": len(emps)}

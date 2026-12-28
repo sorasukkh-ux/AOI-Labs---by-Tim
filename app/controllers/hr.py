@@ -393,3 +393,24 @@ def leave_attach(leave_id):
     resp.headers["Content-Type"] = "image/jpeg"
     resp.headers["Cache-Control"] = "private, no-store"
     return resp
+
+
+@bp.route("/leave/calendar")
+@require(LEAVE)
+def leave_calendar():
+    """update 203: who worked / was on leave each day - a colour calendar for the whole team, with today's numbers."""
+    from datetime import date
+    today = today_local()
+    try:
+        y, m = (int(x) for x in (request.args.get("month") or today.strftime("%Y-%m")).split("-"))
+        first = date(y, m, 1)
+    except ValueError:
+        first = today.replace(day=1)
+    span = 3 if request.args.get("span") == "3" else 1
+    end_m = first.month - 1 + span
+    end = date(first.year + end_m // 12, end_m % 12 + 1, 1)
+    cal = hr.team_calendar(operating_branch(), first, (end - first).days)
+    prev_m = date(first.year - (first.month == 1), (first.month - 2) % 12 + 1, 1)
+    next_m = date(first.year + (first.month == 12), first.month % 12 + 1, 1)
+    return render_template("hr/leave_calendar.html", cal=cal, first=first, span=span, status_keys=hr.STATUS_KEYS,
+                           prev=prev_m.strftime("%Y-%m"), next=next_m.strftime("%Y-%m"), this=today.strftime("%Y-%m"))

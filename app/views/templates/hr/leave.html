@@ -4,6 +4,7 @@
 {# update 199: leave management - request (supervisor / HR), approve (manager), yearly quota per type #}
 <div id="tab-hr-leave">
 {{ page_head(t('tabHrLeave'), url_for('home.index', g='HR')) }}
+<a class="action primary full mb14" id="lv-cal-link" href="{{ url_for('hr.leave_calendar') }}">&#128197; {{ t('hcTitle') }}</a>
 
 {% if pending and can_approve %}
 <div class="card mb14" id="lv-pending">
