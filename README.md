@@ -340,6 +340,11 @@ are kept in `AOITS_SYSLOG` (14 days), the checks in `AOITS_HEALTH` (7 days).
 customer's LINE when "Also send to the customer's LINE" is ticked (shown for customers linked to LINE); "Send to LINE
 only" sends without printing. The same public https address is needed as for the queue QR (update 47).
 
+## Dashboard colour: navy (update 204)
+
+Tim: the HR calendar hero was too dark - now a lighter navy blue (#3d74d6 -> #12346d), lighter glass tiles, and
+the calendar header rows in the same navy.
+
 ## Attendance & leave calendar dashboard (update 203, DB 1.96)
 
 HR > การลา > **📅 ปฏิทินการมาทำงานและการลา** (`/hr/leave/calendar?month=YYYY-MM&span=1|3`): a dark "infographic"
