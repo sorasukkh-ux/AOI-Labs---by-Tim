@@ -50,9 +50,10 @@ import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 
-VERSION = "1.3"                    # 1.3 (update 200): paddy colour grading - green / red / dark grains                    # update 135: sent with every result; the exam in AOI is kept per version - raise it
+VERSION = "1.4"                    # 1.4 (update 201): faster scan (PNM, area_mm, 200 dpi); 1.3: paddy colours  # update 135: sent with every result; the exam in AOI is kept per version - raise it
                                    # whenever the counting changes (code or the limits below)
-DEFAULTS = {"url": "http://127.0.0.1:5000", "grader": "", "key": "", "dpi": 300, "device": "", "queue": "grader_queue",
+# update 201: 200 dpi by default (a 7 mm grain is still 55 px) - about half the scanning time of 300 dpi
+DEFAULTS = {"url": "http://127.0.0.1:5000", "grader": "", "key": "", "dpi": 200, "device": "", "queue": "grader_queue",
             "scans": "grader_scans", "keep_scans_days": 60,   # update 135: the raw scans, for the exam (--exam)
             "broken_ratio": 0.75,          # shorter than this share of a whole grain = broken
             "min_len_mm": 1.2,             # smaller specks are dust
@@ -168,10 +169,15 @@ def flush(cfg, send=call, say=print):
 
 # ---------- the scanner ----------
 def scan(cfg):
-    """One colour scan as PNG bytes (SANE's scanimage)."""
-    cmd = ["scanimage", "--format=png", "--mode", "Color", "--resolution", str(int(cfg["dpi"]))]
+    """One colour scan as image bytes (SANE's scanimage). Update 201 (speed): PNM (no compression to wait for) and,
+    with "area_mm": [width, height] in grader.json, only that part of the glass from its corner - a sample of
+    100-200 grains needs about 150 x 200 mm, not the whole A4."""
+    cmd = ["scanimage", "--format=pnm", "--mode", "Color", "--resolution", str(int(cfg["dpi"]))]
     if cfg.get("device"):
         cmd += ["-d", cfg["device"]]
+    area = cfg.get("area_mm")
+    if isinstance(area, (list, tuple)) and len(area) == 2 and all(isinstance(v, (int, float)) and v > 20 for v in area):
+        cmd += ["-l", "0", "-t", "0", "-x", str(area[0]), "-y", str(area[1])]
     done = subprocess.run(cmd, capture_output=True, timeout=180)
     if done.returncode != 0 or not done.stdout:
         raise RuntimeError("scanner: " + (done.stderr.decode("utf-8", "replace").strip() or "no picture") +
@@ -384,11 +390,15 @@ def serve(cfg, scan_fn=None, say=print, once=False, poll=1.5):
             say("Scan for %s (%s)" % ("reference " + info["reference"]["name"] if info.get("reference") else
                                       "order %s" % info.get("order"), info.get("sample")))
             try:
+                t0 = time.time()
                 image = cv2.imdecode(np.frombuffer(scan_fn(), np.uint8), cv2.IMREAD_COLOR)
                 if image is None:
                     raise ValueError("the scanner sent no picture")
+                t1 = time.time()
                 grade(cfg, image, info.get("sample") or "paddy", number, order=info.get("order"), say=say,
                       send=lambda *a, **k: call(*a, **k), reference=info.get("reference"))
+                say("  time: scan %.0f s, grading + sending %.0f s (%dx%d px at %s dpi)" % (
+                    t1 - t0, time.time() - t1, image.shape[1], image.shape[0], cfg["dpi"]))   # update 201
             except (ValueError, RuntimeError, subprocess.TimeoutExpired, FileNotFoundError, OSError) as error:
                 say("  Not graded: %s" % error)
                 report = {"state": "error", "message": str(error)[:200]}

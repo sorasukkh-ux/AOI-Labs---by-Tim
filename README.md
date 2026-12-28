@@ -340,6 +340,13 @@ are kept in `AOITS_SYSLOG` (14 days), the checks in `AOITS_HEALTH` (7 days).
 customer's LINE when "Also send to the customer's LINE" is ticked (shown for customers linked to LINE); "Send to LINE
 only" sends without printing. The same public https address is needed as for the queue QR (update 47).
 
+## Faster grader scan (update 201, grader 1.4)
+
+Scan time on the Canon PIXMA (full A4, 300 dpi, PNG) was over a minute. Grader 1.4: PNM output (no compression),
+`"area_mm": [150, 200]` in grader.json scans only that part of the glass from the corner (put the black sheet and
+the grains there), default 200 dpi (a 7 mm grain is still 55 px). The service log shows the time of the scan and of
+the grading. Existing grader.json keeps its own "dpi": set it to 200 by hand.
+
 ## Paddy colour grading (update 200, DB 1.96, grader 1.3)
 
 - Grader (scripts/aoi_grader.py 1.3): a paddy scan also gives **green / immature %**, **red %**, **dark / damaged %**

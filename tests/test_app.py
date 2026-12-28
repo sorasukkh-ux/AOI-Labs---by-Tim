@@ -5961,7 +5961,7 @@ class Update132(Update126):
         self.login("admin")
         ord_id = self.buy_order()
         tmp = tempfile.mkdtemp()
-        cfg = dict(aoi_grader.DEFAULTS, grader="F2-GRADER", key=key, queue=os.path.join(tmp, "q"), scans=os.path.join(tmp, "s"))
+        cfg = dict(aoi_grader.DEFAULTS, dpi=300, grader="F2-GRADER", key=key, queue=os.path.join(tmp, "q"), scans=os.path.join(tmp, "s"))
         values, marked = aoi_grader.analyse(self.picture(), cfg, "white")
         self.assertEqual(values["grains"], 50)
         self.assertAlmostEqual(values["avg_len"], 7.0, delta=0.25)
@@ -6233,7 +6233,7 @@ class Update135(Update132):
         self.login("admin")
         self.client.get("/lang/en")
         tmp = tempfile.mkdtemp()
-        cfg = dict(aoi_grader.DEFAULTS, grader="F2-GRADER", key=key, queue=os.path.join(tmp, "q"), scans=os.path.join(tmp, "s"))
+        cfg = dict(aoi_grader.DEFAULTS, dpi=300, grader="F2-GRADER", key=key, queue=os.path.join(tmp, "q"), scans=os.path.join(tmp, "s"))
 
         def send(c, path, body=None, timeout=20):
             h = {"X-Device-Key": key}
@@ -6596,7 +6596,7 @@ class Update144(Update132):
         self.assertIn("data-grade-scan", page)
         # the service: one round with a fake scanner, AOI reached through the test client
         tmp = tempfile.mkdtemp()
-        cfg = dict(aoi_grader.DEFAULTS, grader="F2-GRADER", key=key, queue=os.path.join(tmp, "q"), scans=os.path.join(tmp, "s"))
+        cfg = dict(aoi_grader.DEFAULTS, dpi=300, grader="F2-GRADER", key=key, queue=os.path.join(tmp, "q"), scans=os.path.join(tmp, "s"))
 
         def call(c, path, body=None, timeout=20):
             url = "/api/v1/graders/F2-GRADER" + path
@@ -6636,7 +6636,7 @@ class Update146(Update132):
             self.skipTest("OpenCV not installed")
         sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
         import aoi_grader
-        cfg = dict(aoi_grader.DEFAULTS)
+        cfg = dict(aoi_grader.DEFAULTS, dpi=300)
         with self.assertRaises(aoi_grader.ScanRefused) as caught:
             aoi_grader.analyse(255 - self.picture(), cfg, "paddy")             # bright background: the raw picture
         self.assertEqual(caught.exception.picture.shape[:2], (1500, 2000))
@@ -6716,7 +6716,7 @@ class Update149(Base):
     def test_link_text(self):
         sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
         import aoi_grader
-        cfg = dict(aoi_grader.DEFAULTS, grader="F1-GRADER", url="http://localhost:5000")
+        cfg = dict(aoi_grader.DEFAULTS, dpi=300, grader="F1-GRADER", url="http://localhost:5000")
         self.assertIn("REFUSED", aoi_grader.link_text({"ok": False, "http": 401}, cfg))
         self.assertIn("NOT REACHABLE", aoi_grader.link_text({"ok": False, "offline": True, "error": "x"}, cfg))
         self.assertIn("accepted", aoi_grader.link_text({"ok": True, "scan": False}, cfg))
@@ -6840,7 +6840,7 @@ class Update151(Update126):
         img = np.zeros((1500, 2000, 3), np.uint8)
         for k in range(60):
             cv2.ellipse(img, (100 + (k % 10) * 180, 120 + (k // 10) * 220), (55, 15), 30.0, 0, 360, (200, 210, 220), -1)
-        values, _m = aoi_grader.analyse(img, dict(aoi_grader.DEFAULTS), "paddy")
+        values, _m = aoi_grader.analyse(img, dict(aoi_grader.DEFAULTS, dpi=300), "paddy")
         self.assertEqual(len(values["grain_data"]), 60)
         g = values["grain_data"][0]
         self.assertEqual(len(g), 7)
@@ -8402,7 +8402,7 @@ class Update200(Update132):
             self.skipTest("OpenCV not installed")
         sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
         import aoi_grader
-        cfg = dict(aoi_grader.DEFAULTS)
+        cfg = dict(aoi_grader.DEFAULTS, dpi=300)
         values, marked = aoi_grader.analyse(self.paddy_picture(), cfg, "paddy")
         self.assertAlmostEqual(values["green"], 40.0, delta=3)
         self.assertEqual(values["dark"], 0.0)
@@ -8421,3 +8421,18 @@ class Update200(Update132):
         page = self.text("/service/buysell/")
         self.assertIn("เมล็ดเขียว/ไม่สุก %s%%" % g["GREEN_PCT"], page)
         self.assertNotIn("~%", page)
+
+
+class Update201(Base):
+    """Faster scan: PNM, only area_mm of the glass, 200 dpi default."""
+
+    def test_scan_command(self):
+        sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
+        import aoi_grader
+        self.assertEqual(aoi_grader.DEFAULTS["dpi"], 200)
+        with mock.patch("subprocess.run", return_value=mock.Mock(returncode=0, stdout=b"P6", stderr=b"")) as run:
+            aoi_grader.scan(dict(aoi_grader.DEFAULTS, area_mm=[150, 200]))
+        cmd = run.call_args.args[0]
+        self.assertIn("--format=pnm", cmd)
+        self.assertEqual(cmd[cmd.index("-x") + 1], "150")
+        self.assertEqual(cmd[cmd.index("-y") + 1], "200")
