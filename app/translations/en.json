@@ -3411,5 +3411,9 @@
  "hrErrLeaveQuota": "Wrong number of leave days",
  "lvLineApproved": "คุณ{name} การ{type} {span} ({days} วัน) ได้รับอนุมัติแล้ว ✅",
  "lvLineRejected": "คุณ{name} การ{type} {span} ไม่ได้รับอนุมัติ ❌ เหตุผล: {reason}",
- "hrLeaveSettings": "Paid leave days a year"
+ "hrLeaveSettings": "Paid leave days a year",
+ "grGreen": "Green / immature",
+ "grRed": "Red grains",
+ "grDark": "Dark / damaged",
+ "grForeign": "Foreign matter (straw / awns)"
 }

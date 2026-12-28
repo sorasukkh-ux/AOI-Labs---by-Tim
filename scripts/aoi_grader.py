@@ -50,7 +50,7 @@ import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 
-VERSION = "1.2"                    # update 135: sent with every result; the exam in AOI is kept per version - raise it
+VERSION = "1.3"                    # 1.3 (update 200): paddy colour grading - green / red / dark grains                    # update 135: sent with every result; the exam in AOI is kept per version - raise it
                                    # whenever the counting changes (code or the limits below)
 DEFAULTS = {"url": "http://127.0.0.1:5000", "grader": "", "key": "", "dpi": 300, "device": "", "queue": "grader_queue",
             "scans": "grader_scans", "keep_scans_days": 60,   # update 135: the raw scans, for the exam (--exam)
@@ -58,7 +58,12 @@ DEFAULTS = {"url": "http://127.0.0.1:5000", "grader": "", "key": "", "dpi": 300,
             "min_len_mm": 1.2,             # smaller specks are dust
             "chalk_v": 205, "chalk_s": 45, # a pixel this bright and this colourless is chalky (milled rice)
             "chalk_share": 0.5,            # a grain with this share of chalky pixels is a chalky grain
-            "yellow_s": 75}                # a milled grain this saturated (hue yellow) is a yellow grain
+            "yellow_s": 75,                # a milled grain this saturated (hue yellow) is a yellow grain
+            # update 200: paddy colour classes (OpenCV hue 0-179). Starting values - compare with hand counts and adjust
+            "paddy_green_h": [30, 90], "paddy_green_s": 40,   # green = immature (unripe) grain
+            "paddy_red_h": [8, 165], "paddy_red_s": 60,       # hue below the first / above the second, saturated = red grain
+            "paddy_dark_v": 70,                               # this dark = black / damaged grain
+            "paddy_foreign_w": 0.55}                          # thinner than this share of a grain = straw / awn (foreign)                               # this dark = black / damaged grain
 PHOTO_MAX = 380 * 1024
 SAMPLES = ("paddy", "brown", "white")
 
@@ -184,14 +189,64 @@ class ScanRefused(ValueError):
         self.picture = picture
 
 
+PADDY_COLOURS = {"green": (255, 255, 0), "red": (255, 0, 255), "dark": (255, 90, 0), "normal": (80, 200, 80),
+                 "foreign": (200, 200, 200)}   # BGR outlines
+
+
 def _marked(image, found, px):
-    """green = whole, red = broken, yellow = touching (not measured)."""
+    """green = whole, red = broken, yellow = touching (not measured); paddy (update 200): cyan = green grain,
+    magenta = red grain, blue = dark grain, green = normal."""
     import cv2
     marked = image.copy()
     for g in found:
-        colour = (0, 215, 255) if g.get("touch") else ((60, 60, 235) if g.get("broken") else (80, 200, 80))
+        if g.get("pclass") and not g.get("touch"):
+            colour = PADDY_COLOURS[g["pclass"]]
+        else:
+            colour = (0, 215, 255) if g.get("touch") else ((60, 60, 235) if g.get("broken") else (80, 200, 80))
         cv2.drawContours(marked, [g["c"]], -1, colour, max(1, int(px / 5)))
     return marked
+
+
+def _paddy_class(cfg, h, s, v):
+    if v <= cfg["paddy_dark_v"]:
+        return "dark"
+    if s >= cfg["paddy_red_s"] and (h < cfg["paddy_red_h"][0] or h > cfg["paddy_red_h"][1]):
+        return "red"
+    if cfg["paddy_green_h"][0] <= h <= cfg["paddy_green_h"][1] and s >= cfg["paddy_green_s"]:
+        return "green"
+    return "normal"
+
+
+def _paddy_classes(image, hsv, found, single, cfg, px):
+    """update 200: green (immature) / red / dark (damaged) shares of paddy by the colour of every grain pixel - touching
+    grains included, so clumps of one colour do not bias the result (% by area follows weight). Thin pieces (straw,
+    awns, red bits) are foreign matter. Separate grains are also counted per class and outlined by class."""
+    import cv2
+    import numpy as np
+    widths = sorted(g["wid"] for g in single)
+    typical_w = widths[len(widths) // 2] if widths else 2.0
+    mask = np.zeros(hsv.shape[:2], np.uint8)
+    foreign = np.zeros(hsv.shape[:2], np.uint8)
+    for g in found:
+        thin = not g.get("touch") and g["wid"] < cfg.get("paddy_foreign_w", 0.55) * typical_w
+        g["pclass"] = "foreign" if thin else None
+        cv2.drawContours(foreign if thin else mask, [g["c"]], -1, 255, -1)
+    h, s, v = hsv[..., 0].astype(np.int16), hsv[..., 1].astype(np.int16), hsv[..., 2].astype(np.int16)
+    inside = mask > 0
+    dark = inside & (v <= cfg["paddy_dark_v"])
+    red = inside & ~dark & (s >= cfg["paddy_red_s"]) & ((h < cfg["paddy_red_h"][0]) | (h > cfg["paddy_red_h"][1]))
+    green = inside & ~dark & ~red & (h >= cfg["paddy_green_h"][0]) & (h <= cfg["paddy_green_h"][1]) & (s >= cfg["paddy_green_s"])
+    total = float(inside.sum() + (foreign > 0).sum()) or 1.0
+    n = {"green": 0, "red": 0, "dark": 0, "normal": 0, "foreign": 0}
+    for g in single:
+        if g.get("pclass") == "foreign":
+            n["foreign"] += 1
+            continue
+        g["pclass"] = _paddy_class(cfg, *(float(np.median(g["hsv"][:, k])) for k in range(3))) if len(g["hsv"]) else "normal"
+        n[g["pclass"]] += 1
+    pct = lambda x: round(100.0 * float(x) / total, 1)
+    return {"green": pct(green.sum()), "red": pct(red.sum()), "dark": pct(dark.sum()), "foreign": pct((foreign > 0).sum()),
+            "class_grains": n}
 
 
 def analyse(image, cfg, sample="white"):
@@ -249,7 +304,10 @@ def analyse(image, cfg, sample="white"):
             chalky += g["area"] if g["chalky"] else 0
             yellow += g["area"] if g["yellow"] else 0
         out.update(chalky=round(100.0 * chalky / area_all, 1), yellow=round(100.0 * yellow / area_all, 1))
-    marked = _marked(image, found, px)                       # green = whole, red = broken, yellow = touching (not measured)
+    if sample == "paddy":                                    # update 200: colour classes of paddy
+        out.update(_paddy_classes(image, hsv, found, single, cfg, px))
+    marked = _marked(image, found, px)
+                      # green = whole, red = broken, yellow = touching (not measured)
     out["_touching"] = touching
     out["grain_data"] = out_grains
     return out, marked

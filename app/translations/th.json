@@ -3411,5 +3411,9 @@
  "hrErrLeaveQuota": "จำนวนวันลาไม่ถูกต้อง",
  "lvLineApproved": "คุณ{name} การ{type} {span} ({days} วัน) ได้รับอนุมัติแล้ว ✅",
  "lvLineRejected": "คุณ{name} การ{type} {span} ไม่ได้รับอนุมัติ ❌ เหตุผล: {reason}",
- "hrLeaveSettings": "วันลาที่ได้ค่าแรง (วัน/ปี)"
+ "hrLeaveSettings": "วันลาที่ได้ค่าแรง (วัน/ปี)",
+ "grGreen": "เมล็ดเขียว/ไม่สุก",
+ "grRed": "เมล็ดแดง",
+ "grDark": "เมล็ดดำ/เสีย",
+ "grForeign": "สิ่งเจือปน (ฟาง/หาง)"
 }

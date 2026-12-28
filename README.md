@@ -340,6 +340,17 @@ are kept in `AOITS_SYSLOG` (14 days), the checks in `AOITS_HEALTH` (7 days).
 customer's LINE when "Also send to the customer's LINE" is ticked (shown for customers linked to LINE); "Send to LINE
 only" sends without printing. The same public https address is needed as for the queue QR (update 47).
 
+## Paddy colour grading (update 200, DB 1.96, grader 1.3)
+
+- Grader (scripts/aoi_grader.py 1.3): a paddy scan also gives **green / immature %**, **red %**, **dark / damaged %**
+  by the colour of every grain pixel (touching grains included, so clumps of one colour do not bias it; % by area
+  follows weight) and **foreign matter %** (pieces thinner than 0.55 x a grain: straw, awns). Separate grains are
+  counted per class and outlined: cyan green, magenta red, blue dark, grey foreign, green normal. Limits in
+  grader.json (paddy_green_h/s, paddy_red_h/s, paddy_dark_v, paddy_foreign_w) are starting values: compare with
+  hand counts and adjust. Raise VERSION when they change (exam).
+- AOI keeps GREEN_PCT / RED_PCT / DARK_PCT / FOREIGN_PCT (AOITS_GRADE), shows them on the order card and the slip.
+- The order card no longer prints "~%" when a grade has no shape check (missing fields read with .get).
+
 ## Leave management (update 199, DB 1.95)
 
 HR > **การลา** (HR_LEAVE; seed: MANAGER vcead, ACCOUNT v): pick a worker (photo card), enter a leave (type, full /

@@ -46,7 +46,10 @@ MATERIALS = tuple(c for c in var.ALL if var.kind_of(c) in (var.PADDY, var.RICE))
 NUMBERS = {"moisture": ("MOISTURE_PCT", 0, 50, 1), "whole": ("WHOLE_PCT", 0, 100, 1), "broken": ("BROKEN_PCT", 0, 100, 1),
            "head_rice": ("HEAD_RICE_PCT", 0, 100, 1), "chalky": ("CHALKY_PCT", 0, 100, 1), "yellow": ("YELLOW_PCT", 0, 100, 1),
            "avg_len": ("AVG_LEN_MM", 0, 20, 2), "avg_wid": ("AVG_WID_MM", 0, 10, 2),
-           "purity": ("PURITY_PCT", 0, 100, 1)}      # update 127: share of grains of the variety found (needs a trained model on the grader)
+           "purity": ("PURITY_PCT", 0, 100, 1),
+           # update 200: paddy colour classes from grader 1.3
+           "green": ("GREEN_PCT", 0, 100, 1), "red": ("RED_PCT", 0, 100, 1), "dark": ("DARK_PCT", 0, 100, 1),
+           "foreign": ("FOREIGN_PCT", 0, 100, 1)}      # update 127: share of grains of the variety found (needs a trained model on the grader)
 
 
 # ---------- update 138: variety breakdown (miniLyzer report: every variety found, its grains and %) ----------
@@ -628,7 +631,8 @@ def summary(branch_id, days=30):
 
 
 # ---------- update 127: the result as a printed slip (receipt format) and to the customer's LINE ----------
-REPORT_FIELDS = (("VARIETY", "grVariety", ""), ("PURITY_PCT", "grPurity", "%"), ("HEAD_RICE_PCT", "grHead", "%"), ("WHOLE_PCT", "grWhole", "%"), ("BROKEN_PCT", "grBroken", "%"), ("CHALKY_PCT", "grChalky", "%"),
+REPORT_FIELDS = (("VARIETY", "grVariety", ""), ("PURITY_PCT", "grPurity", "%"), ("HEAD_RICE_PCT", "grHead", "%"), ("WHOLE_PCT", "grWhole", "%"), ("BROKEN_PCT", "grBroken", "%"),
+                 ("GREEN_PCT", "grGreen", "%"), ("RED_PCT", "grRed", "%"), ("DARK_PCT", "grDark", "%"), ("FOREIGN_PCT", "grForeign", "%"), ("CHALKY_PCT", "grChalky", "%"),
                  ("YELLOW_PCT", "grYellow", "%"), ("MOISTURE_PCT", "grMoisture", "%"), ("GRAINS", "grGrains", ""),
                  ("AVG_LEN_MM", "grAvgLen", " mm"), ("AVG_WID_MM", "grAvgWid", " mm"))
 

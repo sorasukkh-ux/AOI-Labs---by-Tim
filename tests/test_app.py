@@ -8374,3 +8374,50 @@ class Update199(Base):
         self.logout()
         self.login("somchai.k", "factory1")                                              # operator: no HR
         self.assertEqual(self.client.get("/hr/leave").status_code, 403)
+
+
+class Update200(Update132):
+    """Paddy colour grading (grader 1.3): green / red / dark by pixel colour (touching grains included), thin pieces
+    = foreign matter; AOI keeps GREEN/RED/DARK/FOREIGN_PCT and shows them; no '~%' when there is no shape check."""
+
+    def paddy_picture(self, golden=30, green=20, dpi=300):
+        import cv2
+        import numpy as np
+        rng, px = np.random.RandomState(7), dpi / 25.4
+        img = np.full((1500, 2000, 3), 30, np.uint8)
+        n = 0
+        for row in range(5):
+            for column in range(10):
+                colour = (40, 160, 200) if n < golden else (90, 170, 120)      # BGR: golden straw / green
+                n += 1
+                cv2.ellipse(img, (120 + column * 190, 150 + row * 280), (int(9.0 * px / 2), int(2.4 * px / 2)),
+                            float(rng.uniform(0, 180)), 0, 360, colour, -1)
+        cv2.line(img, (60, 1460), (150, 1450), (70, 80, 235), 8)              # a thin red awn / straw bit (0.7 mm)
+        return img
+
+    def test_paddy_classes(self):
+        try:
+            import cv2                                                           # noqa: F401
+        except ImportError:
+            self.skipTest("OpenCV not installed")
+        sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
+        import aoi_grader
+        cfg = dict(aoi_grader.DEFAULTS)
+        values, marked = aoi_grader.analyse(self.paddy_picture(), cfg, "paddy")
+        self.assertAlmostEqual(values["green"], 40.0, delta=3)
+        self.assertEqual(values["dark"], 0.0)
+        self.assertGreater(values["foreign"], 0)
+        self.assertEqual(values["class_grains"]["green"], 20)
+        self.assertEqual(values["class_grains"]["foreign"], 1)
+        key = self.key()
+        self.login("admin")
+        ord_id = self.buy_order()
+        self.post("/service/buysell/grades", {"action": "target", "ORD_ID": ord_id}, "/service/buysell/grades")
+        body = {k: values[k] for k in ("grains", "whole", "broken", "avg_len", "avg_wid", "green", "red", "dark", "foreign")}
+        body.update(sample="S-1", kind="paddy", order=ord_id, version="1.3")
+        self.assertEqual(self.post_result(key, body).status_code, 200)
+        g = self.db("AOITS_GRADE")[-1]
+        self.assertAlmostEqual(g["GREEN_PCT"], values["green"], delta=0.05)
+        page = self.text("/service/buysell/")
+        self.assertIn("เมล็ดเขียว/ไม่สุก %s%%" % g["GREEN_PCT"], page)
+        self.assertNotIn("~%", page)

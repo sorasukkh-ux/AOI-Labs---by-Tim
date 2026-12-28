@@ -94,12 +94,16 @@
     {% set order_grades = grades.get(order.ORD_ID, []) %}
     {% for g in order_grades[:1] %}
     <p class="bs-note gr-on" data-grade="{{ g.GRADE_ID }}">&#128300; {{ t('grLabel') }}:
-      {% if g.VARIETIES %}<span data-grade-varieties>{% for v in g.VARIETIES[:4] %}{{ v.NAME }} {{ v.PCT }}%{% if not loop.last %}, {% endif %}{% endfor %}{% if g.VARIETIES|length > 4 %} +{{ g.VARIETIES|length - 4 }}{% endif %}</span> &middot; {% elif g.VARIETY %}{{ g.VARIETY }}{% if g.PURITY_PCT is not none %} {{ g.PURITY_PCT }}%{% endif %} &middot; {% endif %}
-      {% if g.HEAD_RICE_PCT is not none %}<b>{{ t('grHead') }} {{ g.HEAD_RICE_PCT }}%</b>{% endif %}
-      {% if g.BROKEN_PCT is not none %}&middot; {{ t('grBroken') }} {{ g.BROKEN_PCT }}%{% endif %}
-      {% if g.MOISTURE_PCT is not none %}&middot; {{ t('grMoisture') }} {{ g.MOISTURE_PCT }}%{% endif %}
-      {% if g.CHALKY_PCT is not none %}&middot; {{ t('grChalky') }} {{ g.CHALKY_PCT }}%{% endif %}
-      {% if g.SHAPE_MATCH is not none %}&middot; <span data-grade-shape>{{ t('grShapeMatch') }} ~{{ g.SHAPE_MATCH }}%{% if g.SHAPE_OFF %} ({{ t('grShapeOff') }} {{ g.SHAPE_OFF }}){% endif %}</span>{% elif g.SHAPE_NOTE == 'noref' %}&middot; <span class="gr-shape-note">{{ t('grShapeNoRef') }}</span>{% endif %}
+      {% if g.VARIETIES %}<span data-grade-varieties>{% for v in g.VARIETIES[:4] %}{{ v.NAME }} {{ v.PCT }}%{% if not loop.last %}, {% endif %}{% endfor %}{% if g.VARIETIES|length > 4 %} +{{ g.VARIETIES|length - 4 }}{% endif %}</span> &middot; {% elif g.VARIETY %}{{ g.VARIETY }}{% if g.get('PURITY_PCT') is not none %} {{ g.PURITY_PCT }}%{% endif %} &middot; {% endif %}
+      {% if g.get('HEAD_RICE_PCT') is not none %}<b>{{ t('grHead') }} {{ g.HEAD_RICE_PCT }}%</b>{% endif %}
+      {% if g.get('BROKEN_PCT') is not none %}&middot; {{ t('grBroken') }} {{ g.BROKEN_PCT }}%{% endif %}
+      {% if g.get('GREEN_PCT') is not none %}&middot; {{ t('grGreen') }} {{ g.GREEN_PCT }}%{% endif %}
+      {% if g.get('RED_PCT') is not none %}&middot; {{ t('grRed') }} {{ g.RED_PCT }}%{% endif %}
+      {% if g.get('DARK_PCT') is not none %}&middot; {{ t('grDark') }} {{ g.DARK_PCT }}%{% endif %}
+      {% if g.get('FOREIGN_PCT') is not none %}&middot; {{ t('grForeign') }} {{ g.FOREIGN_PCT }}%{% endif %}
+      {% if g.get('MOISTURE_PCT') is not none %}&middot; {{ t('grMoisture') }} {{ g.MOISTURE_PCT }}%{% endif %}
+      {% if g.get('CHALKY_PCT') is not none %}&middot; {{ t('grChalky') }} {{ g.CHALKY_PCT }}%{% endif %}
+      {% if g.get('SHAPE_MATCH') is not none %}&middot; <span data-grade-shape>{{ t('grShapeMatch') }} ~{{ g.SHAPE_MATCH }}%{% if g.SHAPE_OFF %} ({{ t('grShapeOff') }} {{ g.SHAPE_OFF }}){% endif %}</span>{% elif g.SHAPE_NOTE == 'noref' %}&middot; <span class="gr-shape-note">{{ t('grShapeNoRef') }}</span>{% endif %}
       {% if g.PHOTO_FLG %}&middot; <a href="{{ url_for('service_buysell.grade_photo', grade_id=g.GRADE_ID) }}" target="_blank" rel="noopener">{{ t('grPhoto') }}</a>{% endif %}
       &middot; <a href="{{ url_for('service_buysell.grade_report', grade_id=g.GRADE_ID) }}" data-popup data-grade-report-link>&#128424; {{ t('grReportBtn') }}</a>
       {% if grade_differs(g, order) %}<span class="gr-diff" data-grade-diff>&#9888; {{ t('grDiffFull', sample=mat_name(g.MAT_CODE), order=material) }}</span>{% endif %}
@@ -113,11 +117,15 @@
     {% if order_grades|length > 1 %}<details class="gr-older"><summary>{{ t('grOlder', n=order_grades|length - 1) }}</summary>
     {% for g in order_grades[1:] %}
     <p class="bs-note gr-on" data-grade="{{ g.GRADE_ID }}">&#128300; {{ t('grLabel') }}:
-      {% if g.VARIETIES %}<span data-grade-varieties>{% for v in g.VARIETIES[:4] %}{{ v.NAME }} {{ v.PCT }}%{% if not loop.last %}, {% endif %}{% endfor %}{% if g.VARIETIES|length > 4 %} +{{ g.VARIETIES|length - 4 }}{% endif %}</span> &middot; {% elif g.VARIETY %}{{ g.VARIETY }}{% if g.PURITY_PCT is not none %} {{ g.PURITY_PCT }}%{% endif %} &middot; {% endif %}
-      {% if g.HEAD_RICE_PCT is not none %}<b>{{ t('grHead') }} {{ g.HEAD_RICE_PCT }}%</b>{% endif %}
-      {% if g.BROKEN_PCT is not none %}&middot; {{ t('grBroken') }} {{ g.BROKEN_PCT }}%{% endif %}
-      {% if g.MOISTURE_PCT is not none %}&middot; {{ t('grMoisture') }} {{ g.MOISTURE_PCT }}%{% endif %}
-      {% if g.CHALKY_PCT is not none %}&middot; {{ t('grChalky') }} {{ g.CHALKY_PCT }}%{% endif %}
+      {% if g.VARIETIES %}<span data-grade-varieties>{% for v in g.VARIETIES[:4] %}{{ v.NAME }} {{ v.PCT }}%{% if not loop.last %}, {% endif %}{% endfor %}{% if g.VARIETIES|length > 4 %} +{{ g.VARIETIES|length - 4 }}{% endif %}</span> &middot; {% elif g.VARIETY %}{{ g.VARIETY }}{% if g.get('PURITY_PCT') is not none %} {{ g.PURITY_PCT }}%{% endif %} &middot; {% endif %}
+      {% if g.get('HEAD_RICE_PCT') is not none %}<b>{{ t('grHead') }} {{ g.HEAD_RICE_PCT }}%</b>{% endif %}
+      {% if g.get('BROKEN_PCT') is not none %}&middot; {{ t('grBroken') }} {{ g.BROKEN_PCT }}%{% endif %}
+      {% if g.get('GREEN_PCT') is not none %}&middot; {{ t('grGreen') }} {{ g.GREEN_PCT }}%{% endif %}
+      {% if g.get('RED_PCT') is not none %}&middot; {{ t('grRed') }} {{ g.RED_PCT }}%{% endif %}
+      {% if g.get('DARK_PCT') is not none %}&middot; {{ t('grDark') }} {{ g.DARK_PCT }}%{% endif %}
+      {% if g.get('FOREIGN_PCT') is not none %}&middot; {{ t('grForeign') }} {{ g.FOREIGN_PCT }}%{% endif %}
+      {% if g.get('MOISTURE_PCT') is not none %}&middot; {{ t('grMoisture') }} {{ g.MOISTURE_PCT }}%{% endif %}
+      {% if g.get('CHALKY_PCT') is not none %}&middot; {{ t('grChalky') }} {{ g.CHALKY_PCT }}%{% endif %}
       {% if g.PHOTO_FLG %}&middot; <a href="{{ url_for('service_buysell.grade_photo', grade_id=g.GRADE_ID) }}" target="_blank" rel="noopener">{{ t('grPhoto') }}</a>{% endif %}
       &middot; <a href="{{ url_for('service_buysell.grade_report', grade_id=g.GRADE_ID) }}" data-popup data-grade-report-link>&#128424; {{ t('grReportBtn') }}</a>
       {% if grade_differs(g, order) %}<span class="gr-diff" data-grade-diff>&#9888; {{ t('grDiffFull', sample=mat_name(g.MAT_CODE), order=material) }}</span>{% endif %}
@@ -160,7 +168,7 @@
       <select name="GRADE_ID" aria-label="{{ t('grLabel') }}" data-diff-confirm="{{ t('grDiffConfirm') }}">
         {% for same in (true, false) %}{% set ns = namespace(n=0) %}{% for g in grade_free %}{% if grade_differs(g, order) != same %}{% set ns.n = ns.n + 1 %}{% endif %}{% endfor %}
         {% if ns.n %}<optgroup label="{{ t('grSame') if same else t('grOther') }}">{% for g in grade_free %}{% if grade_differs(g, order) != same %}
-          <option value="{{ g.GRADE_ID }}"{% if not same %} data-diff{% endif %}>{{ fmt_time(g.TEST_DATE) }} &middot; {{ g.GRADE_ID }}{% if g.MAT_CODE %} &middot; {{ mat_name(g.MAT_CODE) }}{% endif %} &middot; {{ t('grHead') }} {{ g.HEAD_RICE_PCT if g.HEAD_RICE_PCT is not none else '-' }}%</option>
+          <option value="{{ g.GRADE_ID }}"{% if not same %} data-diff{% endif %}>{{ fmt_time(g.TEST_DATE) }} &middot; {{ g.GRADE_ID }}{% if g.MAT_CODE %} &middot; {{ mat_name(g.MAT_CODE) }}{% endif %} &middot; {{ t('grHead') }} {{ g.HEAD_RICE_PCT if g.get('HEAD_RICE_PCT') is not none else '-' }}%</option>
         {% endif %}{% endfor %}</optgroup>{% endif %}{% endfor %}</select>
       <button class="action small" type="submit" name="action" value="attach">&#128300; {{ t('grAttach') }}</button>
     </form>
