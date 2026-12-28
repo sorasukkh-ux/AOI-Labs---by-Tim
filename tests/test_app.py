@@ -8436,3 +8436,29 @@ class Update201(Base):
         self.assertIn("--format=pnm", cmd)
         self.assertEqual(cmd[cmd.index("-x") + 1], "150")
         self.assertEqual(cmd[cmd.index("-y") + 1], "200")
+
+
+class Update202(Base):
+    """A grain list with odd records (straw longer than 20 mm, NaN, short rows) keeps the good grains, no refusal."""
+
+    def test_parse_grains_skips(self):
+        from app.models import shape
+        good = [0.5, 0.5, 9.8, 2.4, 25, 120, 160]
+        out = shape.parse_grains([good, [0.1, 0.1, 25.0, 0.5, 20, 100, 150], [0.2, 0.2, float("nan"), 2, 1, 1, 1], [1, 2], good])
+        self.assertEqual(len(out), 2)
+        self.assertIsNone(shape.parse_grains([[0.1, 0.1, 25.0, 0.5, 20, 100, 150]]))
+        with self.assertRaises(ValidationError):
+            shape.parse_grains("x")
+
+
+class Update202b(Base):
+    """The scanner rounded the resolution (LiDE 300: 200 -> 150): the grader measures with 150."""
+
+    def test_rounded_dpi(self):
+        sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
+        import aoi_grader
+        cfg = dict(aoi_grader.DEFAULTS, dpi=200)
+        with mock.patch("subprocess.run", return_value=mock.Mock(returncode=0, stdout=b"P6",
+                        stderr=b"scanimage: rounded value of resolution from 200 to 150\\n")):
+            aoi_grader.scan(cfg)
+        self.assertEqual(cfg["dpi"], 150)

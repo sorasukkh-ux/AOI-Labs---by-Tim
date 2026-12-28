@@ -38,15 +38,15 @@ def parse_grains(raw):
     if not isinstance(raw, list) or len(raw) > MAX_GRAINS:
         raise ValidationError("grErrGrains")
     out = []
-    for g in raw:
+    for g in raw:                     # update 202: one odd grain (e.g. a long straw piece) no longer refuses the result
         if not isinstance(g, (list, tuple)) or len(g) != 7:
-            raise ValidationError("grErrGrains")
+            continue
         try:
             vals = [float(v) for v in g]
         except (TypeError, ValueError):
-            raise ValidationError("grErrGrains")
-        if any(not (lo <= v <= hi) for v, (lo, hi) in zip(vals, LIMITS)):
-            raise ValidationError("grErrGrains")
+            continue
+        if any(v != v or not (lo <= v <= hi) for v, (lo, hi) in zip(vals, LIMITS)):
+            continue
         out.append([round(vals[0], 4), round(vals[1], 4), round(vals[2], 2), round(vals[3], 2)] + [int(round(v)) for v in vals[4:]])
     return out or None
 

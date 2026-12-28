@@ -340,6 +340,15 @@ are kept in `AOITS_SYSLOG` (14 days), the checks in `AOITS_HEALTH` (7 days).
 customer's LINE when "Also send to the customer's LINE" is ticked (shown for customers linked to LINE); "Send to LINE
 only" sends without printing. The same public https address is needed as for the queue QR (update 47).
 
+## Grader results refused / scanner resolution (update 202, grader 1.4)
+
+- AOI refused whole results with grErrGrains when one grain record was out of range (e.g. a straw piece): odd grain
+  records are now skipped, the result is kept. Refused files wait in grader_queue/rejected/ - move them back to
+  grader_queue/ and the grader sends them again.
+- Canon LiDE 300 has no 200 dpi (75/150/300/600...): scanimage rounds it ("from 200 to 150") - the grader now reads
+  that message and measures with the resolution really used. Use "dpi": 300 on the LiDE 300 (accurate) with
+  "area_mm" for speed.
+
 ## Faster grader scan (update 201, grader 1.4)
 
 Scan time on the Canon PIXMA (full A4, 300 dpi, PNG) was over a minute. Grader 1.4: PNM output (no compression),

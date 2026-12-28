@@ -182,6 +182,12 @@ def scan(cfg):
     if done.returncode != 0 or not done.stdout:
         raise RuntimeError("scanner: " + (done.stderr.decode("utf-8", "replace").strip() or "no picture") +
                            "  (check: scanimage -L)")
+    # update 202: a scanner without the asked resolution rounds it (Canon LiDE 300: 200 -> 150 dpi) and says so;
+    # the grains must then be measured with the resolution really used, else every length is wrong
+    import re
+    found = re.search(r"rounded value of resolution from \d+ to (\d+)", done.stderr.decode("utf-8", "replace"))
+    if found and int(found.group(1)) > 0:
+        cfg["dpi"] = int(found.group(1))
     return done.stdout
 
 
