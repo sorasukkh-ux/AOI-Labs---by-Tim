@@ -113,7 +113,10 @@
         new g.Circle({ map: map, center: ll(c), radius: r, strokeColor: "#16a34a", strokeWeight: 2, fillColor: "#16a34a", fillOpacity: 0.08 });
       },
       fit: function (map, pts) {
-        if (pts.length > 1) { var b = new g.LatLngBounds(); pts.forEach(function (p) { b.extend(ll(p)); }); map.fitBounds(b, 40); }
+        if (pts.length > 1) {
+          var b = new g.LatLngBounds(); pts.forEach(function (p) { b.extend(ll(p)); }); map.fitBounds(b, 40);
+          g.event.addListenerOnce(map, "idle", function () { if (map.getZoom() > 15) map.setZoom(15); });   // points close together
+        }
         else if (pts.length) { map.setCenter(ll(pts[0])); map.setZoom(14); }
       }
     };
@@ -144,7 +147,7 @@
       row.appendChild(b); row.appendChild(s); box.appendChild(row);
     });
     var by = document.getElementById("tm-eta-by");
-    if (by) by.textContent = (eta.by === "google" ? text.by_google : (eta.by === "line" ? text.by_line : "")) + (eta.made ? " \u00B7 " + text.made + " " + eta.made : "");
+    if (by) by.textContent = (eta.by === "google" ? text.by_google : (eta.by === "line" ? text.by_line : "")) + (eta.made && eta.rows.length ? (eta.by === "none" ? "" : " \u00B7 ") + text.made + " " + eta.made : "");
   }
 
   function tripMap(M, el) {

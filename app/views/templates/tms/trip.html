@@ -10,7 +10,11 @@
   <p class="hr-meta">{{ t('tmDistance') }}: {{ (track.km or 0)|num(1) }} km{% if track.time %} · {{ t('tmLastSeen') }} {{ fmt_time(track.time) }}{% endif %}{% if tr.NOTE %} · {{ tr.NOTE }}{% endif %}</p>
   {% if track.plan.km is not none %}<div class="tm-plan-sum">&#128666; <b>{{ track.plan.min // 60 ~ ' ' ~ t('tmHours') ~ ' ' if track.plan.min >= 60 else '' }}{{ track.plan.min % 60 }} {{ t('tmMinutes') }}</b> · <b>{{ track.plan.km|num(1) }} km</b>
     <span class="hr-meta">{{ t('tmPlanWhole') }}{% if not track.plan.complete %} · {{ t('tmPlanPart') }}{% endif %} · {{ t('tmPlanGoogle') if track.plan.by == 'google' else t('tmPlanLine') }}</span></div>
-  {% elif tr.TRIP_STATUS in ('P', 'R') %}<p class="cap-note tight">{{ t('tmPlanNone') }}</p>{% endif %}
+  {% elif tr.TRIP_STATUS in ('P', 'R') %}
+    {% if track.plan.err %}<p class="notice warn">&#9888;&#65039; {{ t('tmPlanErr') }}<br><small>{{ track.plan.err }}</small></p>
+    {% elif track.plan.has_key %}<p class="cap-note tight">{{ t('tmPlanWait') }}</p>
+    {% else %}<p class="cap-note tight">{{ t('tmPlanNone') }}</p>{% endif %}
+  {% endif %}
   <div id="tm-map" class="tm-map" data-route-url="{{ url_for('tms.trip_route', trip_id=tr.TRIP_ID) }}" data-plate="{{ tr.PLATE }}" data-course='{{ track.course|tojson }}' data-eta='{{ track.eta|tojson }}' data-plan='{{ track.plan|tojson }}'
        data-ptext='{{ {"home": t("tmStartHome"), "start": t("tmStartPoint"), "truck": t("tmStartTruck")}|tojson }}' data-route='{{ track.route|tojson }}'
        data-last='{{ track.last|tojson }}' data-live="{{ '1' if tr.TRIP_STATUS == 'R' else '0' }}"></div>
@@ -26,7 +30,7 @@
     <span>&#128207; {{ r.km|num(1) }} km · &#9201;&#65039; {{ r.min }} {{ t('tmMinutes') }} · {{ t('tmArrive') }} <b>{{ r.arrive }}</b></span></div>
   {% else %}<p class="hint">{{ t('tmEtaNone') }}</p>{% endfor %}
   </div>
-  <p class="cap-note tight" id="tm-eta-by">{% if track.eta.by == 'google' %}{{ t('tmEtaGoogle') }}{% elif track.eta.by == 'line' %}{{ t('tmEtaLine') }}{% endif %}{% if track.eta.made %} · {{ t('tmEtaMade') }} {{ track.eta.made }}{% endif %}</p>
+  <p class="cap-note tight" id="tm-eta-by">{% if track.eta.by == 'google' %}{{ t('tmEtaGoogle') }}{% elif track.eta.by == 'line' %}{{ t('tmEtaLine') }}{% endif %}{% if track.eta.made and track.eta.rows %}{% if track.eta.by in ('google', 'line') %} · {% endif %}{{ t('tmEtaMade') }} {{ track.eta.made }}{% endif %}</p>
 </div>
 {% endif %}
 

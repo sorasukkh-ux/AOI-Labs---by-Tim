@@ -8723,3 +8723,39 @@ class Update214(Update213):
         with mock.patch.dict(os.environ, {"AOI_GOOGLE_ROUTES_KEY": ""}):
             page = self.client.get("/tms/%s" % t["TRIP_ID"]).get_data(as_text=True)
         self.assertIn("AOI_GOOGLE_ROUTES_KEY", page)
+
+
+class Update215(Update213):
+    """Google's refusal is shown on the trip page."""
+    def test_error_shown(self):
+        import io, urllib.error
+        t = self._trip()
+        from app.models import tms
+        from app.models.base import col
+        col(tms.VEH).update_one({"VEH_ID": "V001"}, {"$set": {"HOME_LAT": 16.44, "HOME_LNG": 102.83}})
+        err = urllib.error.HTTPError("u", 403, "x", {}, io.BytesIO(b'{"error": {"message": "Routes API has not been used in project 1 before or it is disabled."}}'))
+        with mock.patch.dict(os.environ, {"AOI_GOOGLE_ROUTES_KEY": "rk"}), \
+                mock.patch("app.models.eta.urllib.request.urlopen", side_effect=err) as op:
+            page = self.client.get("/tms/%s" % t["TRIP_ID"]).get_data(as_text=True)
+            self.assertIn("HTTP 403 Routes API has not been used", page)
+            self.client.get("/tms/%s/route.json" % t["TRIP_ID"])
+            self.assertEqual(op.call_count, 1)
+
+
+class Update216(Update213):
+    """An empty estimate (made before the Routes key) is made again after a minute, even when the truck stands still."""
+    def test_empty_redone(self):
+        from datetime import timedelta
+        from app.models import eta, tms
+        from app.models.base import col
+        from app.timeutil import now_utc
+        t = self._trip()
+        col(tms.TRIP).update_one({"TRIP_ID": t["TRIP_ID"]}, {"$set": {"TRIP_STATUS": "R", "ETA": {
+            "AT": now_utc() - timedelta(minutes=2), "LAT": 16.44, "LNG": 102.83, "SEQS": [1, 2], "BY": "none", "LEGS": [], "POLY": []}}})
+        with mock.patch.dict(os.environ, {"AOI_GOOGLE_ROUTES_KEY": "rk"}), \
+                mock.patch("app.models.eta.urllib.request.urlopen", return_value=self._resp([(12400, 1080, 16.5, 102.9), (5000, 600, 16.55, 102.95)])) as op:
+            e = eta.update(tms.trip(t["TRIP_ID"]), [16.44, 102.83])
+            self.assertEqual(op.call_count, 1)
+            self.assertEqual(e["BY"], "google")
+            eta.update(tms.trip(t["TRIP_ID"]), [16.44, 102.83])        # just made: kept
+            self.assertEqual(op.call_count, 1)

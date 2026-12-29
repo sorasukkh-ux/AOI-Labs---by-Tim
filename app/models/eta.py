@@ -16,6 +16,7 @@ import json
 import math
 import os
 import re
+import urllib.error
 import urllib.request
 from datetime import timedelta
 
@@ -27,11 +28,14 @@ FIELDS = "routes.legs.distanceMeters,routes.legs.duration,routes.legs.endLocatio
 REFRESH_SECONDS = 300
 MOVE_SECONDS = 60
 MOVE_KM = 1.0
-MIN_MOVE_KM = 0.2
 AVG_KMH = 40.0
 NEAR_MINUTES = 10
 TIMEOUT = 8
 _POINT = re.compile(r"(-?\d{1,2}\.\d{3,})\s*,\s*(-?\d{1,3}\.\d{3,})")
+
+
+class RouteError(Exception):
+    pass
 
 
 def routes_key():
@@ -120,11 +124,22 @@ def _google(origin, stops, key):
     req = urllib.request.Request(ROUTES_URL, data=json.dumps(body).encode("utf-8"), method="POST",
                                  headers={"Content-Type": "application/json", "X-Goog-Api-Key": key,
                                           "X-Goog-FieldMask": FIELDS})
-    with urllib.request.urlopen(req, timeout=TIMEOUT) as r:  # noqa: S310 - fixed https URL
-        data = json.loads(r.read().decode("utf-8"))
+    try:
+        with urllib.request.urlopen(req, timeout=TIMEOUT) as r:  # noqa: S310 - fixed https URL
+            data = json.loads(r.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:                    # update 215: keep Google's reason to show on the trip page
+        try:
+            msg = (json.loads(e.read().decode("utf-8")).get("error") or {}).get("message") or ""
+        except Exception:                                  # noqa: BLE001
+            msg = ""
+        raise RouteError(("HTTP %s %s" % (e.code, msg[:160])).strip())
+    except (urllib.error.URLError, OSError) as e:
+        raise RouteError("no connection to Google (%s)" % str(getattr(e, "reason", e))[:80])
     route = (data.get("routes") or [None])[0]
-    if not route or len(route.get("legs") or []) != len(stops):
-        return None
+    if not route:
+        raise RouteError("NO_ROUTE: Google could not find a road to the stop addresses")
+    if len(route.get("legs") or []) != len(stops):
+        raise RouteError("NO_ROUTE")
     legs = []
     for s, leg in zip(stops, route["legs"]):
         end = ((leg.get("endLocation") or {}).get("latLng") or {})
@@ -167,21 +182,27 @@ def update(t, origin, force=False):
     if not force and old.get("SEQS") == seqs and old.get("AT"):
         age = (now - _aware(old["AT"])).total_seconds()
         moved = _km(origin, [old["LAT"], old["LNG"]])
-        if not ((age >= REFRESH_SECONDS and moved >= MIN_MOVE_KM) or (age >= MOVE_SECONDS and moved >= MOVE_KM)):
+        # update 216: every 5 min even when the truck stands still (arrival times move on), sooner when it moved
+        # far, and after 1 min when the last answer had no road (a key just added, Google refused)
+        empty = not old.get("LEGS") or (old.get("BY") != "google" and bool(routes_key()))
+        if not (age >= REFRESH_SECONDS or (age >= MOVE_SECONDS and (moved >= MOVE_KM or empty))):
             return old
-    res = None
+    res, err = None, None
     key = routes_key()
     if key:
         try:
             res = _google(origin, stops, key)
-        except Exception:                                  # noqa: BLE001 - no internet / quota: straight line
-            res = None
+        except RouteError as e:                            # no internet / key / quota: straight line
+            err = str(e)
+        except Exception as e:                             # noqa: BLE001
+            err = str(e)[:120]
     if res is None:
         res = _straight(origin, stops)
     if res is None:
         eta = {"AT": now, "LAT": origin[0], "LNG": origin[1], "SEQS": seqs, "BY": "none", "LEGS": [], "POLY": []}
     else:
         eta = dict(res, AT=now, LAT=origin[0], LNG=origin[1], SEQS=seqs)
+    eta["ERR"] = err
     values = {"ETA": eta}
     _geo(t, eta["LEGS"], values)
     col(TRIP).update_one({"TRIP_ID": t["TRIP_ID"]}, {"$set": values})
@@ -232,20 +253,22 @@ def plan(t, veh=None):
     if old.get("SEQS") == seqs and old.get("LAT") is not None and _km(start, [old["LAT"], old["LNG"]]) < 0.3 \
             and (old.get("BY") == "google" or not routes_key()):
         return old
+    if old.get("SEQS") == seqs and old.get("ERR") and old.get("AT") and (now_utc() - _aware(old["AT"])).total_seconds() < 120:
+        return old                                         # Google refused just now: not asked again at every refresh
     if old.get("SEQS") == seqs and kind == "truck" and old.get("KIND") == "truck" and old.get("AT") \
             and (now_utc() - _aware(old["AT"])).total_seconds() < 600:
         return old                                         # a truck not started yet moves: asked at most every 10 min
-    res = None
+    res, err = None, None
     if routes_key():
         try:
             res = _google(start, stops, routes_key())
-        except Exception:                                  # noqa: BLE001
-            res = None
+        except Exception as e:                             # noqa: BLE001
+            err = str(e)[:200]
     if res is None:
         res = _straight(start, stops)
         if res:
             res["POLY"] = [start] + [[l["LAT"], l["LNG"]] for l in res["LEGS"]]
-    p = dict(res or {"BY": "none", "LEGS": [], "POLY": []}, AT=now_utc(), LAT=start[0], LNG=start[1], KIND=kind, SEQS=seqs)
+    p = dict(res or {"BY": "none", "LEGS": [], "POLY": []}, AT=now_utc(), LAT=start[0], LNG=start[1], KIND=kind, SEQS=seqs, ERR=err)
     values = {"PLAN": p}
     _geo(t, p["LEGS"], values)
     col(TRIP).update_one({"TRIP_ID": t["TRIP_ID"]}, {"$set": values})
@@ -267,7 +290,7 @@ def plan_view(t):
     return {"by": p.get("BY") or "none", "poly": p.get("POLY") or [], "places": places,
             "start": [p["LAT"], p["LNG"]] if p.get("LAT") is not None else None, "start_kind": p.get("KIND"),
             "km": round(sum(l["KM"] for l in legs), 1) if legs else None, "min": sum(l["MIN"] for l in legs) if legs else None,
-            "complete": len(legs) == len(stops)}
+            "complete": len(legs) == len(stops), "err": p.get("ERR"), "has_key": bool(routes_key())}
 
 
 def _near(t, eta):
@@ -308,7 +331,7 @@ def view(t):
         if p:
             pins.append([p[0], p[1], s["SEQ"], s.get("STOP_STATUS") == "D"])
     return {"by": eta.get("BY") or "none", "rows": rows, "poly": eta.get("POLY") or [], "pins": pins,
-            "made": to_local(_aware(eta["AT"])).strftime("%H:%M") if eta.get("AT") else None}
+            "made": to_local(_aware(eta["AT"])).strftime("%H:%M") if eta.get("AT") else None, "err": eta.get("ERR")}
 
 
 def heading(t, veh=None):

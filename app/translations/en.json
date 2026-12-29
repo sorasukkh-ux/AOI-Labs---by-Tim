@@ -3470,5 +3470,7 @@
  "tmPlanPart": "some stops not found yet",
  "tmPlanGoogle": "Google",
  "tmPlanLine": "straight-line estimate",
- "tmPlanNone": "No route yet: set AOI_GOOGLE_ROUTES_KEY in .env (or put coordinates / a Google Maps link in the stop address) and set the mill point on the truck page"
+ "tmPlanNone": "No route yet: set AOI_GOOGLE_ROUTES_KEY in .env (or put coordinates / a Google Maps link in the stop address) and set the mill point on the truck page",
+ "tmPlanErr": "Google could not make the route. Google's reason:",
+ "tmPlanWait": "Waiting for Google's route (reload this page)"
 }

@@ -3470,5 +3470,7 @@
  "tmPlanPart": "บางจุดยังหาตำแหน่งไม่ได้",
  "tmPlanGoogle": "Google",
  "tmPlanLine": "ประมาณจากเส้นตรง",
- "tmPlanNone": "ยังแสดงเส้นทางไม่ได้: ใส่ AOI_GOOGLE_ROUTES_KEY ใน .env (หรือใส่พิกัด/ลิงก์ Google Maps ในที่อยู่จุดส่ง) และตั้งจุดโรงสีในหน้ารถ"
+ "tmPlanNone": "ยังแสดงเส้นทางไม่ได้: ใส่ AOI_GOOGLE_ROUTES_KEY ใน .env (หรือใส่พิกัด/ลิงก์ Google Maps ในที่อยู่จุดส่ง) และตั้งจุดโรงสีในหน้ารถ",
+ "tmPlanErr": "Google หาเส้นทางไม่ได้ เหตุผลจาก Google:",
+ "tmPlanWait": "กำลังรอ Google หาเส้นทาง (โหลดหน้านี้ใหม่อีกครั้ง)"
 }

@@ -340,6 +340,14 @@ are kept in `AOITS_SYSLOG` (14 days), the checks in `AOITS_HEALTH` (7 days).
 customer's LINE when "Also send to the customer's LINE" is ticked (shown for customers linked to LINE); "Send to LINE
 only" sends without printing. The same public https address is needed as for the queue QR (update 47).
 
+## Next-stop times refresh (update 216)
+
+- The next-stops card is worked out again every 5 minutes even when the truck stands still, and after 1 minute when the last try had no road (e.g. made before the Routes key was added).
+
+## Google's reason on the trip page (update 215)
+
+- When Google refuses the route (key, API not enabled, address not found, no internet), the trip page shows Google's reason; AOI then waits 2 minutes before asking again. The map no longer zooms in too far when the points are close together.
+
 ## Trip route like Google Maps directions (update 214)
 
 - The trip map shows the whole trip: the **start** (the truck's mill point from its GPS settings, else where the trip started) → every stop with its number and name → the **last stop** as a red pin, joined by the planned road (blue). Above the map: total drive time and distance of the whole trip. The road the truck really drove is the dark line, the truck is the arrow.
