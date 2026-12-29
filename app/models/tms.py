@@ -244,6 +244,11 @@ def trip_info(t):
             eta.update(t, k["last"])
         except Exception:                                  # noqa: BLE001
             pass
+    try:
+        eta.plan(t, veh)                                   # update 214: start -> stops, like Google Maps directions
+    except Exception:                                      # noqa: BLE001
+        pass
+    k["plan"] = eta.plan_view(t)
     k["course"] = eta.heading(t, veh) if t.get("TRIP_STATUS") in (PLANNED, RUNNING) else None
     k["eta"] = eta.view(t) if t.get("TRIP_STATUS") in (PLANNED, RUNNING) else {"by": "none", "rows": [], "poly": [], "pins": eta.view(t)["pins"]}
     return k

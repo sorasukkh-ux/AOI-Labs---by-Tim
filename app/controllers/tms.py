@@ -137,7 +137,7 @@ def trip_driver_line(trip_id):
 def trip_route(trip_id):
     t = _own(trip_id)
     k = tms.trip_info(t)
-    return jsonify({"route": k["route"], "last": k["last"], "km": k["km"], "course": k["course"], "eta": k["eta"],
+    return jsonify({"route": k["route"], "last": k["last"], "km": k["km"], "course": k["course"], "eta": k["eta"], "plan": k["plan"],
                     "status": t["TRIP_STATUS"]})
 
 

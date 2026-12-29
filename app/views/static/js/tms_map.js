@@ -16,9 +16,22 @@
         }).addTo(map);
         return map;
       },
-      line: function (map) { return L.polyline([], { color: "#2563eb", weight: 4 }).addTo(map); },
+      line: function (map) { return L.polyline([], { color: "#0f172a", weight: 4, opacity: 0.7 }).addTo(map); },
       planLine: function (map) { return L.polyline([], { color: "#16a34a", weight: 4, dashArray: "8 8", opacity: 0.8 }).addTo(map); },
       setLine: function (line, pts) { line.setLatLngs(pts || []); },
+      routeLine: function (map) { return L.polyline([], { color: "#4f46e5", weight: 6, opacity: 0.85 }).addTo(map); },
+      // update 214: start / stops / last stop with their names, like Google Maps directions
+      place: function (map, pos, text, kind) {
+        var m;
+        if (kind === "dest") {
+          m = L.marker(pos, { icon: L.divIcon({ className: "tm-arrow-icon", iconSize: [26, 36], iconAnchor: [13, 34],
+            html: '<svg width="26" height="36" viewBox="0 0 26 36"><path d="M13 1C6.4 1 1 6.2 1 12.8 1 22 13 35 13 35S25 22 25 12.8C25 6.2 19.6 1 13 1Z" fill="#ea4335" stroke="#b31412" stroke-width="1.5"/><circle cx="13" cy="13" r="4.5" fill="#7a0c0c"/></svg>' }) }).addTo(map);
+        } else {
+          m = L.circleMarker(pos, { radius: kind === "start" ? 8 : 6, color: "#0f172a", weight: 3, fillColor: kind === "done" ? "#94a3b8" : "#fff", fillOpacity: 1 }).addTo(map);
+        }
+        if (text) m.bindTooltip(text, { permanent: true, direction: "right", offset: [kind === "dest" ? 10 : 8, kind === "dest" ? -18 : 0], className: "tm-lf-place" });
+        return m;
+      },
       pin: function (map, pos, label, done) {
         return L.circleMarker(pos, { radius: 6, color: "#fff", weight: 2, fillColor: done ? "#94a3b8" : "#16a34a", fillOpacity: 1 }).addTo(map)
           .bindTooltip(String(label), { permanent: true, direction: "right", offset: [6, 0], className: "tm-lf-pin" });
@@ -61,12 +74,22 @@
         return new g.Map(el, { center: ll(KK), zoom: 11, mapTypeControl: true, streetViewControl: false, fullscreenControl: true,
                               mapTypeControlOptions: { mapTypeIds: ["roadmap", "hybrid"] } });
       },
-      line: function (map) { return new g.Polyline({ map: map, path: [], strokeColor: "#2563eb", strokeWeight: 4 }); },
+      line: function (map) { return new g.Polyline({ map: map, path: [], strokeColor: "#0f172a", strokeOpacity: 0.7, strokeWeight: 4, zIndex: 3 }); },
       planLine: function (map) {
         return new g.Polyline({ map: map, path: [], strokeOpacity: 0, zIndex: 1,
           icons: [{ icon: { path: "M 0,-1 0,1", strokeOpacity: 0.85, strokeColor: "#16a34a", strokeWeight: 4, scale: 3 }, offset: "0", repeat: "16px" }] });
       },
       setLine: function (line, pts) { line.setPath((pts || []).map(ll)); },
+      routeLine: function (map) { return new g.Polyline({ map: map, path: [], strokeColor: "#4f46e5", strokeWeight: 6, strokeOpacity: 0.85, zIndex: 2 }); },
+      place: function (map, pos, text, kind) {
+        var icon = kind === "dest"
+          ? { path: "M0 0C0 0-12-13-12-22.2-12-28.8-6.6-34 0-34S12-28.8 12-22.2C12-13 0 0 0 0Z", fillColor: "#ea4335", fillOpacity: 1,
+              strokeColor: "#b31412", strokeWeight: 1.5, scale: 1, labelOrigin: new g.Point(16, -22), anchor: new g.Point(0, 0) }
+          : { path: g.SymbolPath.CIRCLE, scale: kind === "start" ? 8 : 6, fillColor: kind === "done" ? "#94a3b8" : "#fff", fillOpacity: 1,
+              strokeColor: "#0f172a", strokeWeight: 3, labelOrigin: new g.Point(2.4, 0) };
+        return new g.Marker({ map: map, position: ll(pos), icon: icon, zIndex: kind === "dest" ? 8 : 6,
+          label: text ? { text: text, color: "#0f172a", fontWeight: "700", fontSize: "12px", className: "tm-gm-place" } : null });
+      },
       pin: function (map, pos, label, done) {
         return new g.Marker({ map: map, position: ll(pos), zIndex: 5,
           icon: { path: g.SymbolPath.CIRCLE, scale: 11, fillColor: done ? "#94a3b8" : "#16a34a", fillOpacity: 1, strokeColor: "#fff", strokeWeight: 2 },
@@ -129,10 +152,30 @@
     var home = JSON.parse(el.getAttribute("data-home") || "null");      // update 197: the mill area of a truck
     if (home) M.area(map, [home[0], home[1]], home[2]);
     var course = JSON.parse(el.getAttribute("data-course") || "null");
+    var road = M.routeLine ? M.routeLine(map) : null, places = {}, havePlan = false, ptext = JSON.parse(el.getAttribute("data-ptext") || "{}");
+    function short(s) { s = String(s || ""); return s.length > 24 ? s.slice(0, 23) + "\u2026" : s; }
+    function drawPlan(p) {
+      if (!p || !road) return [];
+      var pts = [];
+      havePlan = (p.poly || []).length > 1;
+      M.setLine(road, p.poly || []);
+      pts = pts.concat(p.poly || []);
+      if (p.start) {
+        if (!places.start) places.start = M.place(map, p.start, ptext[p.start_kind] || "", "start");
+        pts.push(p.start);
+      }
+      (p.places || []).forEach(function (x) {
+        var k = x.seq + (x.done ? "d" : "");
+        if (!places[k]) places[k] = M.place(map, [x.lat, x.lng], x.seq + ". " + short(x.name) + (x.done ? " \u2705" : ""),
+                                             x.last && !x.done ? "dest" : (x.done ? "done" : "stop"));
+        pts.push([x.lat, x.lng]);
+      });
+      return pts;
+    }
     function drawEta(eta) {
       if (!eta) return;
-      if (plan) M.setLine(plan, eta.poly || []);
-      (eta.pins || []).forEach(function (p) { var k = p[2] + (p[3] ? "d" : ""); if (!pins[k]) pins[k] = M.pin(map, [p[0], p[1]], p[2], p[3]); });
+      if (plan) M.setLine(plan, havePlan ? [] : (eta.poly || []));
+      if (!havePlan) (eta.pins || []).forEach(function (p) { var k = p[2] + (p[3] ? "d" : ""); if (!pins[k]) pins[k] = M.pin(map, [p[0], p[1]], p[2], p[3]); });
       etaRows(eta);
     }
     function draw(route, last) {
@@ -140,15 +183,18 @@
       if (last && last[0] !== null) {
         if (!truck) truck = M.dot(map, last, "#dc2626", el.getAttribute("data-plate") || "", course); else M.move(truck, last, "#dc2626", course);
       }
-      if (!fitted && route && route.length > 1) { M.fit(map, route); fitted = true; }
+      if (!fitted && planPts.length > 1) { M.fit(map, planPts.concat(last && last[0] !== null ? [last] : [])); fitted = true; }
+      else if (!fitted && route && route.length > 1) { M.fit(map, route); fitted = true; }
       else if (!fitted && last && last[0] !== null) { M.fit(map, [last]); fitted = true; }
     }
+    var planPts = drawPlan(JSON.parse(el.getAttribute("data-plan") || "null"));
     drawEta(JSON.parse(el.getAttribute("data-eta") || "null"));
     draw(JSON.parse(el.getAttribute("data-route") || "[]"), JSON.parse(el.getAttribute("data-last") || "null"));
     if (el.getAttribute("data-live") === "1") {
       setInterval(function () {
         getJSON(el.getAttribute("data-route-url"), function (d) {
           if (d.course !== undefined) course = d.course;
+          if (d.plan && !havePlan) planPts = drawPlan(d.plan);
           drawEta(d.eta); draw(d.route, d.last);
         });
       }, 30000);

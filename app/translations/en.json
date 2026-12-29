@@ -3461,5 +3461,14 @@
  "tmLineNearLbl": "Almost there",
  "tmLineNear": "คุณ{name} รถส่งข้าว {plate} ใกล้ถึงแล้ว อีกประมาณ {min} นาที (ถึงราว {arrive} น.) คนขับ {driver} โทร {mobile}",
  "tmLineOnwayEta": "⏱️ คาดว่าจะถึงประมาณ {arrive} น. (ระยะทาง {km} กม.)",
- "tmNextStop": "Next"
+ "tmNextStop": "Next",
+ "tmStartHome": "Mill (start)",
+ "tmStartPoint": "Start",
+ "tmStartTruck": "Truck now",
+ "tmHours": "h",
+ "tmPlanWhole": "whole trip by road (unloading not counted)",
+ "tmPlanPart": "some stops not found yet",
+ "tmPlanGoogle": "Google",
+ "tmPlanLine": "straight-line estimate",
+ "tmPlanNone": "No route yet: set AOI_GOOGLE_ROUTES_KEY in .env (or put coordinates / a Google Maps link in the stop address) and set the mill point on the truck page"
 }

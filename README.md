@@ -340,6 +340,11 @@ are kept in `AOITS_SYSLOG` (14 days), the checks in `AOITS_HEALTH` (7 days).
 customer's LINE when "Also send to the customer's LINE" is ticked (shown for customers linked to LINE); "Send to LINE
 only" sends without printing. The same public https address is needed as for the queue QR (update 47).
 
+## Trip route like Google Maps directions (update 214)
+
+- The trip map shows the whole trip: the **start** (the truck's mill point from its GPS settings, else where the trip started) → every stop with its number and name → the **last stop** as a red pin, joined by the planned road (blue). Above the map: total drive time and distance of the whole trip. The road the truck really drove is the dark line, the truck is the arrow.
+- Google is asked once per trip (again only if the stops or the start change). Needs `AOI_GOOGLE_ROUTES_KEY` (update 213). DB 1.98: AOITS_TRIP.PLAN.
+
 ## Direction, distance and arrival time (update 213)
 
 - The truck on the maps is an **arrow** pointing the way it drives (GPS box course, or the last phone positions).

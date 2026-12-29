@@ -8694,3 +8694,32 @@ class Update213(Base):
         self.assertEqual(eta.heading(tms.trip(t["TRIP_ID"])), 90)
         live = tms.live("factory1")
         self.assertEqual(live[0]["course"], 90)
+
+
+class Update214(Update213):
+    """The whole trip like Google Maps directions: mill -> stops, total distance and time, names on the map."""
+    def test_plan(self):
+        from app.models import tms
+        from app.models.base import col
+        t = self._trip()
+        col(tms.VEH).update_one({"VEH_ID": "V001"}, {"$set": {"HOME_LAT": 16.44, "HOME_LNG": 102.83}})
+        with mock.patch.dict(os.environ, {"AOI_GOOGLE_ROUTES_KEY": "rk"}), \
+                mock.patch("app.models.eta.urllib.request.urlopen", return_value=self._resp([(20000, 2100, 16.5, 102.9), (13000, 1200, 16.6, 102.95)])) as op:
+            page = self.client.get("/tms/%s" % t["TRIP_ID"]).get_data(as_text=True)
+            self.assertEqual(op.call_count, 1)
+            body = json.loads(op.call_args[0][0].data)
+            self.assertEqual(body["origin"]["location"]["latLng"], {"latitude": 16.44, "longitude": 102.83})
+            self.assertIn("55 นาที", page)
+            self.assertIn("33.0 km", page)
+            self.client.get("/tms/%s" % t["TRIP_ID"])
+            self.assertEqual(op.call_count, 1)                                   # asked once
+            r = self.client.get("/tms/%s/route.json" % t["TRIP_ID"]).get_json()
+            self.assertEqual(r["plan"]["start_kind"], "home")
+            self.assertEqual([p["seq"] for p in r["plan"]["places"]], [1, 2])
+            self.assertTrue(r["plan"]["places"][1]["last"])
+
+    def test_no_plan(self):
+        t = self._trip()
+        with mock.patch.dict(os.environ, {"AOI_GOOGLE_ROUTES_KEY": ""}):
+            page = self.client.get("/tms/%s" % t["TRIP_ID"]).get_data(as_text=True)
+        self.assertIn("AOI_GOOGLE_ROUTES_KEY", page)

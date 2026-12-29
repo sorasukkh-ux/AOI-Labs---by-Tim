@@ -3461,5 +3461,14 @@
  "tmLineNearLbl": "ใกล้ถึง",
  "tmLineNear": "คุณ{name} รถส่งข้าว {plate} ใกล้ถึงแล้ว อีกประมาณ {min} นาที (ถึงราว {arrive} น.) คนขับ {driver} โทร {mobile}",
  "tmLineOnwayEta": "⏱️ คาดว่าจะถึงประมาณ {arrive} น. (ระยะทาง {km} กม.)",
- "tmNextStop": "ถัดไป"
+ "tmNextStop": "ถัดไป",
+ "tmStartHome": "โรงสี (จุดออกรถ)",
+ "tmStartPoint": "จุดออกรถ",
+ "tmStartTruck": "รถอยู่ตอนนี้",
+ "tmHours": "ชม.",
+ "tmPlanWhole": "ทั้งเที่ยว ตามถนน (ไม่รวมเวลาลงของ)",
+ "tmPlanPart": "บางจุดยังหาตำแหน่งไม่ได้",
+ "tmPlanGoogle": "Google",
+ "tmPlanLine": "ประมาณจากเส้นตรง",
+ "tmPlanNone": "ยังแสดงเส้นทางไม่ได้: ใส่ AOI_GOOGLE_ROUTES_KEY ใน .env (หรือใส่พิกัด/ลิงก์ Google Maps ในที่อยู่จุดส่ง) และตั้งจุดโรงสีในหน้ารถ"
 }

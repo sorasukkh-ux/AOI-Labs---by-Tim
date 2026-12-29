@@ -182,20 +182,92 @@ def update(t, origin, force=False):
         eta = {"AT": now, "LAT": origin[0], "LNG": origin[1], "SEQS": seqs, "BY": "none", "LEGS": [], "POLY": []}
     else:
         eta = dict(res, AT=now, LAT=origin[0], LNG=origin[1], SEQS=seqs)
-    # the points Google found are kept on the stops (map pins), unless the address carries its own point
-    changed, all_stops = False, t["STOPS"]
-    for leg in eta["LEGS"]:
-        for s in all_stops:
-            if s["SEQ"] == leg["SEQ"] and leg.get("LAT") is not None and not parse_point(s.get("ADDRESS")) \
-                    and (s.get("GEO_LAT"), s.get("GEO_LNG")) != (leg["LAT"], leg["LNG"]):
-                s["GEO_LAT"], s["GEO_LNG"], changed = leg["LAT"], leg["LNG"], True
     values = {"ETA": eta}
-    if changed:
-        values["STOPS"] = all_stops
+    _geo(t, eta["LEGS"], values)
     col(TRIP).update_one({"TRIP_ID": t["TRIP_ID"]}, {"$set": values})
     t.update(values)
     _near(t, eta)
     return eta
+
+
+def _geo(t, legs, values):
+    """The points Google found are kept on the stops (map pins), unless the address carries its own point."""
+    changed, all_stops = False, t["STOPS"]
+    for leg in legs:
+        for s in all_stops:
+            if s["SEQ"] == leg["SEQ"] and leg.get("LAT") is not None and not parse_point(s.get("ADDRESS")) \
+                    and (s.get("GEO_LAT"), s.get("GEO_LNG")) != (leg["LAT"], leg["LNG"]):
+                s["GEO_LAT"], s["GEO_LNG"], changed = leg["LAT"], leg["LNG"], True
+    if changed:
+        values["STOPS"] = all_stops
+
+
+# ---------- update 214: the whole trip like Google Maps directions: start -> stop 1 -> ... -> last stop ----------
+def origin(t, veh=None):
+    """Where the trip starts: the mill point of the truck (GPS settings), else where the trip started, else the truck now."""
+    from .tms import POS, VEH
+    if veh is None and t.get("VEH_ID"):
+        veh = col(VEH).find_one({"VEH_ID": t["VEH_ID"]}, NO_ID)
+    if veh and veh.get("HOME_LAT") is not None:
+        return [veh["HOME_LAT"], veh["HOME_LNG"]], "home"
+    rows = sorted(col(POS).find({"TRIP_ID": t["TRIP_ID"]}, NO_ID), key=lambda p: _aware(p["POS_TIME"]))
+    if rows:
+        return [rows[0]["LAT"], rows[0]["LNG"]], "start"
+    if veh and veh.get("GPS_ID") and veh.get("GPS_LAT") is not None:
+        return [veh["GPS_LAT"], veh["GPS_LNG"]], "truck"
+    if t.get("LAST_LAT") is not None:
+        return [t["LAST_LAT"], t["LAST_LNG"]], "truck"
+    return None, None
+
+
+def plan(t, veh=None):
+    """The planned road of the whole trip, asked once (again only when the stops or the start point change)."""
+    from .tms import TRIP
+    start, kind = origin(t, veh)
+    stops = sorted(t.get("STOPS") or [], key=lambda x: x["SEQ"])
+    if not start or not stops:
+        return t.get("PLAN")
+    seqs = [s["SEQ"] for s in stops]
+    old = t.get("PLAN") or {}
+    if old.get("SEQS") == seqs and old.get("LAT") is not None and _km(start, [old["LAT"], old["LNG"]]) < 0.3 \
+            and (old.get("BY") == "google" or not routes_key()):
+        return old
+    if old.get("SEQS") == seqs and kind == "truck" and old.get("KIND") == "truck" and old.get("AT") \
+            and (now_utc() - _aware(old["AT"])).total_seconds() < 600:
+        return old                                         # a truck not started yet moves: asked at most every 10 min
+    res = None
+    if routes_key():
+        try:
+            res = _google(start, stops, routes_key())
+        except Exception:                                  # noqa: BLE001
+            res = None
+    if res is None:
+        res = _straight(start, stops)
+        if res:
+            res["POLY"] = [start] + [[l["LAT"], l["LNG"]] for l in res["LEGS"]]
+    p = dict(res or {"BY": "none", "LEGS": [], "POLY": []}, AT=now_utc(), LAT=start[0], LNG=start[1], KIND=kind, SEQS=seqs)
+    values = {"PLAN": p}
+    _geo(t, p["LEGS"], values)
+    col(TRIP).update_one({"TRIP_ID": t["TRIP_ID"]}, {"$set": values})
+    t.update(values)
+    return p
+
+
+def plan_view(t):
+    """Start, stops (number, name, done, last) and the planned road with its total distance and drive time."""
+    p = t.get("PLAN") or {}
+    stops = sorted(t.get("STOPS") or [], key=lambda x: x["SEQ"])
+    places = []
+    for i, s in enumerate(stops):
+        pt = stop_point(s)
+        if pt:
+            places.append({"lat": pt[0], "lng": pt[1], "seq": s["SEQ"], "name": s.get("CUST_NAME") or s.get("ADDRESS") or "",
+                           "done": s.get("STOP_STATUS") == "D", "last": i == len(stops) - 1})
+    legs = p.get("LEGS") or []
+    return {"by": p.get("BY") or "none", "poly": p.get("POLY") or [], "places": places,
+            "start": [p["LAT"], p["LNG"]] if p.get("LAT") is not None else None, "start_kind": p.get("KIND"),
+            "km": round(sum(l["KM"] for l in legs), 1) if legs else None, "min": sum(l["MIN"] for l in legs) if legs else None,
+            "complete": len(legs) == len(stops)}
 
 
 def _near(t, eta):
