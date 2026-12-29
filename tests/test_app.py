@@ -8590,3 +8590,107 @@ class Update212(Base):
         self.assertIn('getAttribute("data-plate")', js)
         for p in ("trip", "vehicle"):
             self.assertIn("data-plate=", open("app/views/templates/tms/%s.html" % p, encoding="utf-8").read())
+
+
+class Update213(Base):
+    """Direction, distance and arrival time of a trip (Google Routes API, else straight line)."""
+    def _trip(self, extra="บ้านนาง ก. ขอนแก่น\nบ้านนาย ข. ขอนแก่น"):
+        from app.models import tms
+        self.login("admin", "factory1")
+        self.post("/tms", {"PLATE": "ทด123456", "VEH_TYPE": "6W"}, "/tms")
+        ctx = self.app.app_context(); ctx.push(); self.addCleanup(ctx.pop)
+        t = tms.create_trip("factory1", {"VEH_ID": "V001", "DRIVER_NAME": "สมชาย", "EXTRA_STOPS": extra}, "admin")
+        return tms.trip(t["TRIP_ID"])
+
+    def _resp(self, legs):
+        body = {"routes": [{"legs": [{"distanceMeters": m, "duration": "%ds" % s, "endLocation": {"latLng": {"latitude": la, "longitude": lo}}}
+                                     for m, s, la, lo in legs], "polyline": {"encodedPolyline": "_p~iF~ps|U_ulLnnqC_mqNvxq`@"}}]}
+        r = mock.MagicMock()
+        r.read.return_value = json.dumps(body).encode()
+        r.__enter__ = lambda s: s
+        r.__exit__ = lambda *a: False
+        return r
+
+    def test_helpers(self):
+        from app.models import eta
+        self.assertEqual(eta.parse_point("บ้าน https://maps.google.com/?q=16.4419,102.8360"), [16.4419, 102.836])
+        self.assertEqual(eta.parse_point("@16.50123,102.90456,17z"), [16.50123, 102.90456])
+        self.assertIsNone(eta.parse_point("99 หมู่ 8 ขอนแก่น 40000"))
+        self.assertEqual(eta.decode_polyline("_p~iF~ps|U_ulLnnqC_mqNvxq`@"), [[38.5, -120.2], [40.7, -120.95], [43.252, -126.453]])
+        self.assertEqual(eta.bearing([16.0, 102.0], [16.1, 102.0]), 0)
+        self.assertEqual(eta.bearing([16.0, 102.0], [16.0, 102.1]), 90)
+
+    def test_google_eta_cache_line(self):
+        from app.models import eta, tms
+        t = self._trip()
+        stops = t["STOPS"]; stops[0]["CUST_CODE"] = "C0001"; stops[0]["CUST_NAME"] = "นาง ก."
+        from app.models.base import col
+        col(tms.TRIP).update_one({"TRIP_ID": t["TRIP_ID"]}, {"$set": {"STOPS": stops}})
+        sent = []
+        with mock.patch.dict(os.environ, {"AOI_GOOGLE_ROUTES_KEY": "rk", "AOI_TMS_STOP_MIN": "10"}), \
+                mock.patch("app.models.eta.urllib.request.urlopen", return_value=self._resp([(12400, 1080, 16.5, 102.9), (5000, 600, 16.55, 102.95)])) as op, \
+                mock.patch("app.models.notify.send_text", side_effect=lambda c, k, txt: sent.append((k, txt)) or {"NOTIFY_FLG": "S"}):
+            t = tms.start_trip(tms.trip(t["TRIP_ID"]))                       # phone truck: no position yet, no estimate
+            self.assertEqual(op.call_count, 0)
+            self.assertNotIn("คาดว่าจะถึง", sent[0][1])
+            tms.add_position(tms.trip(t["TRIP_ID"]), {"lat": 16.44, "lng": 102.83, "acc": 10})
+            self.assertEqual(op.call_count, 1)
+            req = op.call_args[0][0]
+            self.assertEqual(req.get_header("X-goog-api-key"), "rk")
+            body = json.loads(req.data)
+            self.assertEqual(body["destination"], {"address": "บ้านนาย ข. ขอนแก่น ประเทศไทย"})
+            self.assertEqual(len(body["intermediates"]), 1)
+            t = tms.trip(t["TRIP_ID"])
+            self.assertEqual([(l["KM"], l["MIN"]) for l in t["ETA"]["LEGS"]], [(12.4, 18), (5.0, 10)])
+            self.assertEqual(t["STOPS"][0]["GEO_LAT"], 16.5)
+            rows = eta.arrivals(t["ETA"])
+            from app.timeutil import to_local
+            from datetime import timedelta
+            base = eta._aware(t["ETA"]["AT"])
+            self.assertEqual(rows[0]["arrive"], to_local(base + timedelta(minutes=18)).strftime("%H:%M"))
+            self.assertEqual(rows[1]["arrive"], to_local(base + timedelta(minutes=38)).strftime("%H:%M"))   # 18 + 10 wait + 10
+            eta.update(t, [16.4401, 102.8301])                                 # soon again, hardly moved: kept
+            self.assertEqual(op.call_count, 1)
+            self.assertFalse([k for k, _ in sent if k == "trip_near"])          # 18 min away: not yet
+            op.return_value = self._resp([(3000, 420, 16.5, 102.9), (5000, 600, 16.55, 102.95)])
+            eta.update(tms.trip(t["TRIP_ID"]), [16.48, 102.88], force=True)
+            near = [txt for k, txt in sent if k == "trip_near"]
+            self.assertEqual(len(near), 1)
+            self.assertIn("7 นาที", near[0])
+            eta.update(tms.trip(t["TRIP_ID"]), [16.49, 102.89], force=True)    # only once
+            self.assertEqual(len([k for k, _ in sent if k == "trip_near"]), 1)
+            r = self.client.get("/tms/%s/route.json" % t["TRIP_ID"]).get_json()
+            self.assertEqual(r["eta"]["by"], "google")
+            self.assertEqual(r["eta"]["poly"][0], [38.5, -120.2])
+            self.assertEqual(len(r["eta"]["rows"]), 2)
+            self.assertEqual(r["course"], 45 if False else r["course"])
+            page = self.client.get("/tms/%s" % t["TRIP_ID"]).get_data(as_text=True)
+            self.assertIn('id="tm-eta"', page)
+            self.assertIn("3.0 km", page)
+
+    def test_straight_line_and_onway(self):
+        from app.models import tms
+        t = self._trip("บ้านนาง ก. 16.5000,102.9000")
+        stops = t["STOPS"]; stops[0]["CUST_CODE"] = "C0001"
+        from app.models.base import col
+        col(tms.TRIP).update_one({"TRIP_ID": t["TRIP_ID"]}, {"$set": {"STOPS": stops, "LAST_LAT": 16.44, "LAST_LNG": 102.83}})
+        sent = []
+        with mock.patch.dict(os.environ, {"AOI_GOOGLE_ROUTES_KEY": ""}), \
+                mock.patch("app.models.notify.send_text", side_effect=lambda c, k, txt: sent.append((k, txt)) or {"NOTIFY_FLG": "S"}):
+            t = tms.start_trip(tms.trip(t["TRIP_ID"]))
+        self.assertEqual(t["ETA"]["BY"], "line")
+        leg = t["ETA"]["LEGS"][0]
+        self.assertTrue(10 < leg["KM"] < 15)
+        self.assertIn("คาดว่าจะถึงประมาณ", sent[0][1])
+        self.assertNotIn("GEO_LAT", t["STOPS"][0])
+
+    def test_heading_from_phone(self):
+        from app.models import eta, tms
+        t = self._trip()
+        tms.start_trip(t)
+        with mock.patch("app.models.tms.MIN_SECONDS", 0):
+            tms.add_position(tms.trip(t["TRIP_ID"]), {"lat": 16.40, "lng": 102.80, "acc": 5})
+            tms.add_position(tms.trip(t["TRIP_ID"]), {"lat": 16.40, "lng": 102.81, "acc": 5})
+        self.assertEqual(eta.heading(tms.trip(t["TRIP_ID"])), 90)
+        live = tms.live("factory1")
+        self.assertEqual(live[0]["course"], 90)

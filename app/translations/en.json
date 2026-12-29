@@ -3450,5 +3450,16 @@
  "hrErrDelUsed": "Has {att} attendance days, {adv} advances, {leave} leave: tick to delete them too",
  "hrDeleted": "Worker {name} ({id}) deleted",
  "vcClearAsk": "Clear the spoken text and everything typed in the form below?",
- "tmMapNoteBox": "Positions come from the truck's GPS box, updated every 30 s."
+ "tmMapNoteBox": "Positions come from the truck's GPS box, updated every 30 s.",
+ "tmMinutes": "min",
+ "tmArrive": "arrives about",
+ "tmEtaTitle": "Next stops · distance and arrival",
+ "tmEtaNone": "No estimate yet (waiting for the truck's position, or AOI_GOOGLE_ROUTES_KEY not set)",
+ "tmEtaGoogle": "Road distance and drive time with traffic (Google)",
+ "tmEtaLine": "Estimated from straight-line distance (no Google Routes key)",
+ "tmEtaMade": "worked out at",
+ "tmLineNearLbl": "Almost there",
+ "tmLineNear": "คุณ{name} รถส่งข้าว {plate} ใกล้ถึงแล้ว อีกประมาณ {min} นาที (ถึงราว {arrive} น.) คนขับ {driver} โทร {mobile}",
+ "tmLineOnwayEta": "⏱️ คาดว่าจะถึงประมาณ {arrive} น. (ระยะทาง {km} กม.)",
+ "tmNextStop": "Next"
 }

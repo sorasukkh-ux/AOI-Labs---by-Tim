@@ -8,10 +8,23 @@
   <div class="card-head"><p class="card-title">&#128666; {{ tr.PLATE }} · {{ tr.DRIVER_NAME }}{% if tr.DRIVER_MOBILE %} · {{ tr.DRIVER_MOBILE }}{% endif %}</p>
     <span class="badge tm-st-{{ tr.TRIP_STATUS }}">{{ t('tmStatus' ~ tr.TRIP_STATUS) }}</span></div>
   <p class="hr-meta">{{ t('tmDistance') }}: {{ (track.km or 0)|num(1) }} km{% if track.time %} · {{ t('tmLastSeen') }} {{ fmt_time(track.time) }}{% endif %}{% if tr.NOTE %} · {{ tr.NOTE }}{% endif %}</p>
-  <div id="tm-map" class="tm-map" data-route-url="{{ url_for('tms.trip_route', trip_id=tr.TRIP_ID) }}" data-plate="{{ tr.PLATE }}" data-route='{{ track.route|tojson }}'
+  <div id="tm-map" class="tm-map" data-route-url="{{ url_for('tms.trip_route', trip_id=tr.TRIP_ID) }}" data-plate="{{ tr.PLATE }}" data-course='{{ track.course|tojson }}' data-eta='{{ track.eta|tojson }}' data-route='{{ track.route|tojson }}'
        data-last='{{ track.last|tojson }}' data-live="{{ '1' if tr.TRIP_STATUS == 'R' else '0' }}"></div>
   <p class="cap-note tight">{{ t('tmMapNoteBox') if track.box else t('tmMapNote') }}</p>
 </div>
+
+{% if tr.TRIP_STATUS in ('P', 'R') %}
+<div class="card mb14" id="tm-eta" data-text='{{ {"min": t("tmMinutes"), "arrive": t("tmArrive"), "none": t("tmEtaNone"), "by_google": t("tmEtaGoogle"), "by_line": t("tmEtaLine"), "made": t("tmEtaMade")}|tojson }}'>
+  <p class="card-title">&#129517; {{ t('tmEtaTitle') }}</p>
+  <div id="tm-eta-rows">
+  {% for r in track.eta.rows %}
+  <div class="tm-eta-row{% if loop.first %} next{% endif %}"><b>{{ r.seq }}. {{ r.name }}</b>
+    <span>&#128207; {{ r.km|num(1) }} km · &#9201;&#65039; {{ r.min }} {{ t('tmMinutes') }} · {{ t('tmArrive') }} <b>{{ r.arrive }}</b></span></div>
+  {% else %}<p class="hint">{{ t('tmEtaNone') }}</p>{% endfor %}
+  </div>
+  <p class="cap-note tight" id="tm-eta-by">{% if track.eta.by == 'google' %}{{ t('tmEtaGoogle') }}{% elif track.eta.by == 'line' %}{{ t('tmEtaLine') }}{% endif %}{% if track.eta.made %} · {{ t('tmEtaMade') }} {{ track.eta.made }}{% endif %}</p>
+</div>
+{% endif %}
 
 {% if tr.TRIP_STATUS in ('P', 'R') %}
 <div class="card mb14" id="tm-driver-link">
@@ -32,7 +45,7 @@
   <p class="hr-meta">{{ s.ADDRESS }}{% if s.MOBILE_NO %} · {{ s.MOBILE_NO }}{% endif %}</p>
   {% if s.STOP_STATUS == 'D' %}<p class="hr-meta">&#9989; {{ fmt_datetime(s.DONE_TIME) if s.DONE_TIME else '' }}{% if s.NOTE %} · {{ s.NOTE }}{% endif %}</p>
     {% if s.PHOTO %}<a href="{{ url_for('tms.trip_stop_photo', trip_id=tr.TRIP_ID, seq=s.SEQ) }}" target="_blank" rel="noopener"><img class="tm-photo" src="{{ url_for('tms.trip_stop_photo', trip_id=tr.TRIP_ID, seq=s.SEQ) }}" alt="" loading="lazy"></a>{% endif %}{% endif %}
-  {% if s.CUST_CODE %}<p class="cap-note tight">LINE: {{ t('tmLineOnwayLbl') }} {{ {'S': '&#9989;', 'E': '&#10060;'}.get(s.LINE_ONWAY, '-')|safe }} · {{ t('tmLineDoneLbl') }} {{ {'S': '&#9989;', 'E': '&#10060;'}.get(s.LINE_DONE, '-')|safe }}</p>{% endif %}
+  {% if s.CUST_CODE %}<p class="cap-note tight">LINE: {{ t('tmLineOnwayLbl') }} {{ {'S': '&#9989;', 'E': '&#10060;'}.get(s.LINE_ONWAY, '-')|safe }} · {{ t('tmLineNearLbl') }} {{ {'S': '&#9989;', 'E': '&#10060;'}.get(s.LINE_NEAR, '-')|safe }} · {{ t('tmLineDoneLbl') }} {{ {'S': '&#9989;', 'E': '&#10060;'}.get(s.LINE_DONE, '-')|safe }}</p>{% endif %}
 </div>
 {% endfor %}
 {% if can_edit and tr.TRIP_STATUS in ('P', 'R') %}

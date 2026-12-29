@@ -89,6 +89,7 @@ def ingest_position(payload):
     was_ign = veh.get("GPS_IGN")
     col(VEH).update_one({"VEH_ID": veh["VEH_ID"]}, {"$set": {"GPS_LAT": lat, "GPS_LNG": lng, "GPS_TIME": when, "GPS_SPEED": speed,
                                                              "GPS_IGN": ign if ign is not None else was_ign, "GPS_POWER": power,
+                                                             "GPS_COURSE": _num(pos.get("course")),
                                                              "GPS_BATTERY": _num(attrs.get("battery"))}})
     veh = col(VEH).find_one({"VEH_ID": veh["VEH_ID"]}, NO_ID)
     _feed_trip(veh, lat, lng, speed)

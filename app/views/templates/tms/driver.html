@@ -24,6 +24,7 @@
   <div class="card tm-stop{% if s.STOP_STATUS == 'D' %} tm-stop-done{% endif %}">
     <p><b>{{ s.SEQ }}. {{ s.CUST_NAME or t('tmStopAddress') }}</b>{% if s.ORD_ID %} <small class="hr-meta">{{ s.ORD_ID }}</small>{% endif %}</p>
     <p class="hr-meta">{{ s.ADDRESS }}</p>
+    {% set e = eta_rows.get(s.SEQ) %}{% if e and s.STOP_STATUS != 'D' %}<p class="tm-eta-line">&#128207; {{ e.km|num(1) }} km · &#9201;&#65039; {{ e.min }} {{ t('tmMinutes') }} · {{ t('tmArrive') }} {{ e.arrive }}</p>{% endif %}
     {% if s.STOP_STATUS == 'D' %}<p class="hr-meta">&#9989; {{ t('tmStopDone') }}</p>
     {% elif tr.TRIP_STATUS in ('P', 'R') %}
     <div class="btn-pair">

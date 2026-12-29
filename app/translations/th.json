@@ -3450,5 +3450,16 @@
  "hrErrDelUsed": "มีข้อมูลลงเวลา {att} วัน เบิก {adv} การลา {leave}: ติ๊กยืนยันลบข้อมูลด้วย",
  "hrDeleted": "ลบพนักงาน {name} ({id}) แล้ว",
  "vcClearAsk": "ล้างข้อความที่พูดและข้อมูลทั้งหมดในฟอร์มด้านล่าง?",
- "tmMapNoteBox": "ตำแหน่งมาจากกล่อง GPS ในรถ อัปเดตทุก 30 วินาที"
+ "tmMapNoteBox": "ตำแหน่งมาจากกล่อง GPS ในรถ อัปเดตทุก 30 วินาที",
+ "tmMinutes": "นาที",
+ "tmArrive": "ถึงประมาณ",
+ "tmEtaTitle": "จุดส่งถัดไป · ระยะทางและเวลาถึง",
+ "tmEtaNone": "ยังไม่มีการประมาณเวลา (รอตำแหน่งรถ หรือยังไม่ได้ใส่ AOI_GOOGLE_ROUTES_KEY)",
+ "tmEtaGoogle": "ระยะทางตามถนนและเวลาตามสภาพจราจร (Google)",
+ "tmEtaLine": "ประมาณจากระยะเส้นตรง (ไม่มี Google Routes key)",
+ "tmEtaMade": "คำนวณเมื่อ",
+ "tmLineNearLbl": "ใกล้ถึง",
+ "tmLineNear": "คุณ{name} รถส่งข้าว {plate} ใกล้ถึงแล้ว อีกประมาณ {min} นาที (ถึงราว {arrive} น.) คนขับ {driver} โทร {mobile}",
+ "tmLineOnwayEta": "⏱️ คาดว่าจะถึงประมาณ {arrive} น. (ระยะทาง {km} กม.)",
+ "tmNextStop": "ถัดไป"
 }

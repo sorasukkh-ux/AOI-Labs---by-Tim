@@ -340,6 +340,15 @@ are kept in `AOITS_SYSLOG` (14 days), the checks in `AOITS_HEALTH` (7 days).
 customer's LINE when "Also send to the customer's LINE" is ticked (shown for customers linked to LINE); "Send to LINE
 only" sends without printing. The same public https address is needed as for the queue QR (update 47).
 
+## Direction, distance and arrival time (update 213)
+
+- The truck on the maps is an **arrow** pointing the way it drives (GPS box course, or the last phone positions).
+- Trip page: card **จุดส่งถัดไป** with each stop not yet delivered: road distance, drive time with traffic and the arrival time; the planned road is a dashed green line and the stops are numbered green pins. Live map and driver page show the next stop's distance and arrival.
+- LINE to the customer: "on the way" carries the expected arrival when AOI knows the truck's position; one "almost there" message about 10 minutes before.
+- Needs a second Google key for the server: enable **Routes API**, create a key restricted to Routes API, put `AOI_GOOGLE_ROUTES_KEY=` in `.env`. AOI asks about every 5 minutes per running trip (free up to 10,000 a month). `AOI_TMS_STOP_MIN` (default 10) is counted at each stop.
+- Without the key: stops whose address has a point (`16.44,102.83` or a Google Maps link) get a straight-line estimate.
+- DB 1.97: AOITS_TRIP.ETA, STOPS[].GEO_LAT / GEO_LNG / LINE_NEAR; AOIMS_VEHICLE.GPS_COURSE.
+
 ## Truck tags on the maps (update 212)
 
 - Each truck on the live map, trip map and truck page shows a white tag with 🚚 and its plate above a small dot (red = engine on, grey = off on the live map), so several trucks can be told apart. Works on Google Maps and OpenStreetMap.

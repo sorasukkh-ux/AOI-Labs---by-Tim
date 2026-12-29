@@ -161,6 +161,11 @@ def start_trip(t, browser_origin=None):
     if t["TRIP_STATUS"] == PLANNED:
         col(TRIP).update_one({"TRIP_ID": t["TRIP_ID"]}, {"$set": {"TRIP_STATUS": RUNNING, "START_TIME": now_utc()}})
         t = trip(t["TRIP_ID"])
+        last = track(t)["last"]
+        if last:                                           # update 213: the arrival time goes into "on the way"
+            from . import eta
+            eta.update(t, last, force=True)
+            t = trip(t["TRIP_ID"])
         _line_all(t, "onway")
     return trip(t["TRIP_ID"])
 
@@ -192,6 +197,11 @@ def add_position(t, data):
     col(TRIP).update_one({"TRIP_ID": t["TRIP_ID"]}, {"$set": {"LAST_LAT": lat, "LAST_LNG": lng, "LAST_TIME": now,
                                                               "LAST_SPEED": speed, "LAST_ACC": acc,
                                                               "DIST_KM": round((t.get("DIST_KM") or 0) + step, 3)}})
+    from . import eta                                      # update 213: distance / arrival to the next stops
+    try:
+        eta.update(trip(t["TRIP_ID"]), [lat, lng])
+    except Exception:                                      # noqa: BLE001 - an estimate never stops the tracking
+        pass
     return True
 
 
@@ -222,6 +232,21 @@ def track(t):
     elif out["route"]:
         out["last"] = out["route"][-1]
     return out
+
+
+def trip_info(t):
+    """update 213: the trip map's data: track + direction + next stops (distance, drive time, arrival)."""
+    from . import eta
+    k = track(t)
+    veh = col(VEH).find_one({"VEH_ID": t.get("VEH_ID")}, NO_ID) if t.get("VEH_ID") else None
+    if t.get("TRIP_STATUS") in (PLANNED, RUNNING) and k["last"]:
+        try:
+            eta.update(t, k["last"])
+        except Exception:                                  # noqa: BLE001
+            pass
+    k["course"] = eta.heading(t, veh) if t.get("TRIP_STATUS") in (PLANNED, RUNNING) else None
+    k["eta"] = eta.view(t) if t.get("TRIP_STATUS") in (PLANNED, RUNNING) else {"by": "none", "rows": [], "poly": [], "pins": eta.view(t)["pins"]}
+    return k
 
 
 def _jpeg(data):
@@ -281,20 +306,26 @@ def _line_all(t, kind):
         _line_stop(t, s["SEQ"], kind)
 
 
-def _line_stop(t, seq, kind):
+def _line_stop(t, seq, kind, minutes=None, arrive=None):
     """kind onway / done: a text to the stop's customer (AOITS_NOTIFY); the result is kept on the stop."""
     from . import notify
     from ..i18n import t_in
     s = next((x for x in t["STOPS"] if x["SEQ"] == seq), None)
     if not s or not s.get("CUST_CODE"):
         return None
-    field = "LINE_ONWAY" if kind == "onway" else "LINE_DONE"
-    if s.get(field) == "S":
+    field = {"onway": "LINE_ONWAY", "near": "LINE_NEAR"}.get(kind, "LINE_DONE")
+    if s.get(field) == "S" or (kind == "near" and s.get(field)):
         return None
     when = to_local(now_utc()).strftime("%H:%M")
-    key = "tmLineOnway" if kind == "onway" else "tmLineDone"
+    key = {"onway": "tmLineOnway", "near": "tmLineNear"}.get(kind, "tmLineDone")
     text = t_in("th", key).format(name=s.get("CUST_NAME") or "", no=s.get("ORD_ID") or "", plate=t.get("PLATE") or "",
-                                  driver=t.get("DRIVER_NAME") or "", mobile=t.get("DRIVER_MOBILE") or "-", time=when)
+                                  driver=t.get("DRIVER_NAME") or "", mobile=t.get("DRIVER_MOBILE") or "-", time=when,
+                                  min=minutes or "", arrive=arrive or "")
+    if kind == "onway":                                    # update 213: the estimated arrival, when AOI has one
+        from . import eta
+        row = next((r for r in eta.arrivals(t.get("ETA")) if r["seq"] == seq), None)
+        if row:
+            text += "\n" + t_in("th", "tmLineOnwayEta").format(arrive=row["arrive"], km=row["km"])
     try:
         result = notify.send_text(s["CUST_CODE"], "trip_" + kind, text)
         ok = (result or {}).get("NOTIFY_FLG") == notify.SENT if isinstance(result, dict) else False
@@ -306,6 +337,15 @@ def _line_stop(t, seq, kind):
             x[field] = "S" if ok else "E"
     col(TRIP).update_one({"TRIP_ID": t["TRIP_ID"]}, {"$set": {"STOPS": stops}})
     return ok
+
+
+def _next(t):
+    """The next stop of a running trip for the live map: name, km, minutes, arrival (from the kept estimate)."""
+    from . import eta
+    if not t:
+        return None
+    rows = eta.view(t)["rows"]
+    return rows[0] if rows else None
 
 
 def live(branch_id):
@@ -322,13 +362,14 @@ def live(branch_id):
                     "driver": (t or {}).get("DRIVER_NAME") or "", "lat": v.get("GPS_LAT"), "lng": v.get("GPS_LNG"),
                     "time": to_local(v["GPS_TIME"]).strftime("%d/%m %H:%M") if v.get("GPS_TIME") else None,
                     "speed": round(v.get("GPS_SPEED") or 0) if v.get("GPS_SPEED") is not None else None,
-                    "ign": v.get("GPS_IGN"), "gps": True,
+                    "ign": v.get("GPS_IGN"), "gps": True, "course": v.get("GPS_COURSE"), "next": _next(t),
                     "stops": "%d/%d" % (done, len(t["STOPS"])) if t else "-", "km": round((t or {}).get("DIST_KM") or 0, 1)})
     for t in trips(branch_id, (RUNNING,)):
         if t.get("VEH_ID") in boxed:
             continue
         done = sum(1 for s in t["STOPS"] if s["STOP_STATUS"] == STOP_DONE)
-        out.append({"id": t["TRIP_ID"], "veh": t.get("VEH_ID"), "gps": False, "ign": None, "plate": t.get("PLATE"), "driver": t.get("DRIVER_NAME"), "lat": t.get("LAST_LAT"),
+        from . import eta
+        out.append({"id": t["TRIP_ID"], "veh": t.get("VEH_ID"), "gps": False, "ign": None, "course": eta.heading(t), "next": _next(t), "plate": t.get("PLATE"), "driver": t.get("DRIVER_NAME"), "lat": t.get("LAST_LAT"),
                     "lng": t.get("LAST_LNG"), "time": to_local(t["LAST_TIME"]).strftime("%H:%M") if t.get("LAST_TIME") else None,
                     "speed": round((t.get("LAST_SPEED") or 0) * 3.6) if t.get("LAST_SPEED") is not None else None,
                     "stops": "%d/%d" % (done, len(t["STOPS"])), "km": round(t.get("DIST_KM") or 0, 1)})

@@ -91,7 +91,7 @@ def trip_new():
 @require(MENU)
 def trip_view(trip_id):
     t = _own(trip_id)
-    return _map_page(render_template("tms/trip.html", tr=t, driver_link=driver_url(t), track=tms.track(t),
+    return _map_page(render_template("tms/trip.html", tr=t, driver_link=driver_url(t), track=tms.trip_info(t),
                                      can_edit=can(MENU, "edit")))
 
 
@@ -136,8 +136,9 @@ def trip_driver_line(trip_id):
 @require(MENU)
 def trip_route(trip_id):
     t = _own(trip_id)
-    k = tms.track(t)
-    return jsonify({"route": k["route"], "last": k["last"], "km": k["km"], "status": t["TRIP_STATUS"]})
+    k = tms.trip_info(t)
+    return jsonify({"route": k["route"], "last": k["last"], "km": k["km"], "course": k["course"], "eta": k["eta"],
+                    "status": t["TRIP_STATUS"]})
 
 
 @bp.route("/<trip_id>/stop/<int:seq>.jpg")
@@ -177,7 +178,9 @@ def _trip_or_404(trip_id):
 def page(trip_id):
     t = _trip_or_404(trip_id)
     veh = tms.vehicle(t.get("VEH_ID") or "") or {}
-    resp = make_response(render_template("tms/driver.html", tr=t, key=t["DRIVER_KEY"], truck_gps=bool(veh.get("GPS_ID"))))
+    from ..models import eta
+    eta_rows = {r["seq"]: r for r in eta.view(t)["rows"]} if t["TRIP_STATUS"] in (tms.PLANNED, tms.RUNNING) else {}
+    resp = make_response(render_template("tms/driver.html", tr=t, key=t["DRIVER_KEY"], truck_gps=bool(veh.get("GPS_ID")), eta_rows=eta_rows))
     resp.headers["Referrer-Policy"] = "no-referrer"
     return resp
 

@@ -17,21 +17,44 @@
         return map;
       },
       line: function (map) { return L.polyline([], { color: "#2563eb", weight: 4 }).addTo(map); },
+      planLine: function (map) { return L.polyline([], { color: "#16a34a", weight: 4, dashArray: "8 8", opacity: 0.8 }).addTo(map); },
       setLine: function (line, pts) { line.setLatLngs(pts || []); },
-      dot: function (map, pos, colour, label) {
-        var m = L.circleMarker(pos, { radius: 7, color: "#fff", weight: 3, fillColor: colour, fillOpacity: 1 }).addTo(map);
-        if (label) m.bindTooltip("\uD83D\uDE9A " + label, { permanent: true, direction: "top", offset: [0, -8], className: "tm-lf-label" });
+      pin: function (map, pos, label, done) {
+        return L.circleMarker(pos, { radius: 6, color: "#fff", weight: 2, fillColor: done ? "#94a3b8" : "#16a34a", fillOpacity: 1 }).addTo(map)
+          .bindTooltip(String(label), { permanent: true, direction: "right", offset: [6, 0], className: "tm-lf-pin" });
+      },
+      // update 213: an arrow pointing the way the truck drives (a dot when the direction is not known)
+      dot: function (map, pos, colour, label, course) {
+        var m = L.marker(pos, { icon: arrowIcon(colour, course), zIndexOffset: 1000 }).addTo(map);
+        if (label) m.bindTooltip("\uD83D\uDE9A " + label, { permanent: true, direction: "top", offset: [0, -14], className: "tm-lf-label" });
         return m;
       },
-      move: function (m, pos, colour) { m.setLatLng(pos); if (colour) m.setStyle({ fillColor: colour }); },
+      move: function (m, pos, colour, course) { m.setLatLng(pos); m.setIcon(arrowIcon(colour || "#dc2626", course)); },
       popup: function (m, html) { m.bindPopup(html); },
       area: function (map, c, r) { L.circle(c, { radius: r, color: "#16a34a", weight: 2, fillOpacity: 0.08 }).addTo(map); },
       fit: function (map, pts) { if (pts.length > 1) map.fitBounds(L.latLngBounds(pts).pad(0.2), { maxZoom: 15 }); else if (pts.length) map.setView(pts[0], 14); }
     };
   }
 
+  function arrowIcon(colour, course) {
+    var svg = course === null || course === undefined
+      ? '<svg width="22" height="22" viewBox="0 0 22 22"><circle cx="11" cy="11" r="8" fill="' + colour + '" stroke="#fff" stroke-width="3"/></svg>'
+      : '<svg width="30" height="30" viewBox="0 0 30 30"><g transform="rotate(' + Math.round(course) + ' 15 15)">' +
+        '<path d="M15 2 L25 26 L15 20 L5 26 Z" fill="' + colour + '" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/></g></svg>';
+    var size = course === null || course === undefined ? 22 : 30;
+    return L.divIcon({ html: svg, className: "tm-arrow-icon", iconSize: [size, size], iconAnchor: [size / 2, size / 2] });
+  }
+
   function google_() {
     var g = window.google.maps, open = null;
+    function gIcon(colour, course) {
+      if (course === null || course === undefined) {
+        return { path: g.SymbolPath.CIRCLE, scale: 7, fillColor: colour, fillOpacity: 1, strokeColor: "#fff", strokeWeight: 3,
+                 labelOrigin: new g.Point(0, -3.4) };
+      }
+      return { path: g.SymbolPath.FORWARD_CLOSED_ARROW, scale: 6, rotation: course, fillColor: colour, fillOpacity: 1,
+               strokeColor: "#fff", strokeWeight: 2, anchor: new g.Point(0, 2.5), labelOrigin: new g.Point(0, -4.5) };
+    }
     var ll = function (p) { return { lat: p[0], lng: p[1] }; };
     return {
       create: function (el) {
@@ -39,19 +62,23 @@
                               mapTypeControlOptions: { mapTypeIds: ["roadmap", "hybrid"] } });
       },
       line: function (map) { return new g.Polyline({ map: map, path: [], strokeColor: "#2563eb", strokeWeight: 4 }); },
+      planLine: function (map) {
+        return new g.Polyline({ map: map, path: [], strokeOpacity: 0, zIndex: 1,
+          icons: [{ icon: { path: "M 0,-1 0,1", strokeOpacity: 0.85, strokeColor: "#16a34a", strokeWeight: 4, scale: 3 }, offset: "0", repeat: "16px" }] });
+      },
       setLine: function (line, pts) { line.setPath((pts || []).map(ll)); },
-      dot: function (map, pos, colour, label) {
-        return new g.Marker({ map: map, position: ll(pos),
-          // update 212: the plate in a white tag above the dot, so several trucks can be told apart
-          icon: { path: g.SymbolPath.CIRCLE, scale: 7, fillColor: colour, fillOpacity: 1, strokeColor: "#fff", strokeWeight: 3,
-                  labelOrigin: new g.Point(0, -3.4) },
+      pin: function (map, pos, label, done) {
+        return new g.Marker({ map: map, position: ll(pos), zIndex: 5,
+          icon: { path: g.SymbolPath.CIRCLE, scale: 11, fillColor: done ? "#94a3b8" : "#16a34a", fillOpacity: 1, strokeColor: "#fff", strokeWeight: 2 },
+          label: { text: String(label), color: "#fff", fontWeight: "700", fontSize: "12px" } });
+      },
+      // update 212: the plate in a white tag above the truck; update 213: an arrow the way it drives
+      dot: function (map, pos, colour, label, course) {
+        return new g.Marker({ map: map, position: ll(pos), icon: gIcon(colour, course),
           label: label ? { text: "\uD83D\uDE9A " + label, color: "#0f172a", fontWeight: "700", fontSize: "13px", className: "tm-gm-label" } : null,
           zIndex: 10 });
       },
-      move: function (m, pos, colour) {
-        m.setPosition(ll(pos));
-        if (colour) { var i = m.getIcon(); i.fillColor = colour; m.setIcon(i); }
-      },
+      move: function (m, pos, colour, course) { m.setPosition(ll(pos)); m.setIcon(gIcon(colour || "#dc2626", course)); },
       popup: function (m, html) {
         if (!m._info) {
           m._info = new g.InfoWindow();
@@ -69,6 +96,8 @@
     };
   }
 
+  function esc(v) { return String(v === null || v === undefined ? "" : v).replace(/[&<>"']/g, function (c) { return "&#" + c.charCodeAt(0) + ";"; }); }
+
   function getJSON(url, done) {
     var x = new XMLHttpRequest();
     x.open("GET", url);
@@ -76,21 +105,53 @@
     x.send();
   }
 
+  // update 213: the next stops card (distance, drive time, arrival) refreshed with the map
+  function etaRows(eta) {
+    var box = document.getElementById("tm-eta-rows"), card = document.getElementById("tm-eta");
+    if (!box || !card || !eta) return;
+    var text = JSON.parse(card.getAttribute("data-text") || "{}");
+    box.textContent = "";
+    if (!eta.rows.length) { var p = document.createElement("p"); p.className = "hint"; p.textContent = text.none; box.appendChild(p); }
+    eta.rows.forEach(function (r, i) {
+      var row = document.createElement("div"), b = document.createElement("b"), s = document.createElement("span"), at = document.createElement("b");
+      row.className = "tm-eta-row" + (i ? "" : " next");
+      b.textContent = r.seq + ". " + r.name;
+      s.textContent = "\uD83D\uDCCF " + r.km.toFixed(1) + " km \u00B7 \u23F1\uFE0F " + r.min + " " + text.min + " \u00B7 " + text.arrive + " ";
+      at.textContent = r.arrive; s.appendChild(at);
+      row.appendChild(b); row.appendChild(s); box.appendChild(row);
+    });
+    var by = document.getElementById("tm-eta-by");
+    if (by) by.textContent = (eta.by === "google" ? text.by_google : (eta.by === "line" ? text.by_line : "")) + (eta.made ? " \u00B7 " + text.made + " " + eta.made : "");
+  }
+
   function tripMap(M, el) {
-    var map = M.create(el), line = M.line(map), truck = null, fitted = false;
+    var map = M.create(el), line = M.line(map), plan = M.planLine ? M.planLine(map) : null, truck = null, fitted = false, pins = {};
     var home = JSON.parse(el.getAttribute("data-home") || "null");      // update 197: the mill area of a truck
     if (home) M.area(map, [home[0], home[1]], home[2]);
+    var course = JSON.parse(el.getAttribute("data-course") || "null");
+    function drawEta(eta) {
+      if (!eta) return;
+      if (plan) M.setLine(plan, eta.poly || []);
+      (eta.pins || []).forEach(function (p) { var k = p[2] + (p[3] ? "d" : ""); if (!pins[k]) pins[k] = M.pin(map, [p[0], p[1]], p[2], p[3]); });
+      etaRows(eta);
+    }
     function draw(route, last) {
       M.setLine(line, route);
       if (last && last[0] !== null) {
-        if (!truck) truck = M.dot(map, last, "#dc2626", el.getAttribute("data-plate") || ""); else M.move(truck, last);
+        if (!truck) truck = M.dot(map, last, "#dc2626", el.getAttribute("data-plate") || "", course); else M.move(truck, last, "#dc2626", course);
       }
       if (!fitted && route && route.length > 1) { M.fit(map, route); fitted = true; }
       else if (!fitted && last && last[0] !== null) { M.fit(map, [last]); fitted = true; }
     }
+    drawEta(JSON.parse(el.getAttribute("data-eta") || "null"));
     draw(JSON.parse(el.getAttribute("data-route") || "[]"), JSON.parse(el.getAttribute("data-last") || "null"));
     if (el.getAttribute("data-live") === "1") {
-      setInterval(function () { getJSON(el.getAttribute("data-route-url"), function (d) { draw(d.route, d.last); }); }, 30000);
+      setInterval(function () {
+        getJSON(el.getAttribute("data-route-url"), function (d) {
+          if (d.course !== undefined) course = d.course;
+          drawEta(d.eta); draw(d.route, d.last);
+        });
+      }, 30000);
     }
   }
 
@@ -102,12 +163,14 @@
         if (x.lat === null || x.lat === undefined) return;
         var pos = [x.lat, x.lng], key = x.id || x.veh, colour = x.ign === false ? "#64748b" : "#dc2626";
         pts.push(pos);
-        var label = "<b>" + x.plate + "</b>" + (x.driver ? "<br>" + x.driver : "") + "<br>" + (text.stops || "") + " " + x.stops + " · " + x.km + " km" +
+        var label = "<b>" + esc(x.plate) + "</b>" + (x.driver ? "<br>" + esc(x.driver) : "") + "<br>" + (text.stops || "") + " " + x.stops + " · " + x.km + " km" +
           (x.time ? "<br>" + x.time : "") + (x.speed !== null && x.speed !== undefined ? " · " + x.speed + " km/h" : "") +
           (x.ign === true ? "<br>&#128273; ON" : (x.ign === false ? "<br>&#128273; OFF" : "")) +
+          (x.next ? "<br>&#10145;&#65039; " + (text.next || "") + ": " + esc(x.next.name) + " · " + x.next.km.toFixed(1) + " km · " +
+                    x.next.min + " " + (text.min || "") + " · " + (text.arrive || "") + " <b>" + x.next.arrive + "</b>" : "") +
           (x.id ? '<br><a href="' + el.getAttribute("data-trip-url").replace("TRIPID", x.id) + '">' + x.id + "</a>"
-                : '<br><a href="' + el.getAttribute("data-veh-url").replace("VEHID", x.veh) + '">' + x.plate + "</a>");
-        if (!marks[key]) marks[key] = M.dot(map, pos, colour, x.plate); else M.move(marks[key], pos, colour);
+                : '<br><a href="' + el.getAttribute("data-veh-url").replace("VEHID", x.veh) + '">' + esc(x.plate) + "</a>");
+        if (!marks[key]) marks[key] = M.dot(map, pos, colour, x.plate, x.course); else M.move(marks[key], pos, colour, x.course);
         M.popup(marks[key], label);
       });
       if (!fitted && pts.length) { M.fit(map, pts); fitted = true; }
