@@ -390,3 +390,28 @@ def preview(veh, stops):
             "rows": rows, "km": round(sum(l["KM"] for l in res["LEGS"]), 1) if res["LEGS"] else None,
             "min": sum(l["MIN"] for l in res["LEGS"]) if res["LEGS"] else None, "err": err,
             "has_key": bool(routes_key()), "wait": wait, "complete": len(res["LEGS"]) == len(stops)}
+
+
+def optimize(veh, stops):
+    """update 218: Google's shortest order of the stops, for a truck that comes back to the mill (start -> stops -> start).
+    Returns the stops' positions in the new order, or None."""
+    start = [veh["HOME_LAT"], veh["HOME_LNG"]] if veh.get("HOME_LAT") is not None else (
+        [veh["GPS_LAT"], veh["GPS_LNG"]] if veh.get("GPS_LAT") is not None else None)
+    key = routes_key()
+    if not start or not key or len(stops) < 2:
+        return None
+    here = {"location": {"latLng": {"latitude": start[0], "longitude": start[1]}}}
+    body = {"origin": here, "destination": here, "intermediates": [_waypoint(s) for s in stops], "optimizeWaypointOrder": True,
+            "travelMode": "DRIVE", "routingPreference": "TRAFFIC_AWARE", "languageCode": "th", "regionCode": "TH"}
+    req = urllib.request.Request(ROUTES_URL, data=json.dumps(body).encode("utf-8"), method="POST",
+                                 headers={"Content-Type": "application/json", "X-Goog-Api-Key": key,
+                                          "X-Goog-FieldMask": "routes.optimizedIntermediateWaypointIndex"})
+    try:
+        with urllib.request.urlopen(req, timeout=TIMEOUT) as r:  # noqa: S310
+            data = json.loads(r.read().decode("utf-8"))
+    except Exception:                                      # noqa: BLE001
+        return None
+    order = ((data.get("routes") or [{}])[0]).get("optimizedIntermediateWaypointIndex")
+    if not order or sorted(order) != list(range(len(stops))):
+        return None
+    return order

@@ -92,9 +92,24 @@ def _build_stops(branch_id, form):
     if not stops:
         raise ValidationError("tmErrStops")
     stops = stops[:MAX_STOPS]
+    for i, s in enumerate(stops):
+        s["IDX"] = i
+    stops = _apply_order(stops, form.get("STOP_ORDER"))
     for i, s in enumerate(stops, 1):
         s["SEQ"] = i
     return stops
+
+
+def _apply_order(stops, order):
+    """update 218: STOP_ORDER "2,0,1" = the stops (by their place in the form) in the order to drive; a stop left out is
+    removed. Anything not matching (the stops were edited) is ignored."""
+    try:
+        idx = [int(x) for x in str(order or "").split(",") if x.strip() != ""]
+    except ValueError:
+        return stops
+    if not idx or len(set(idx)) != len(idx) or any(i < 0 or i >= len(stops) for i in idx):
+        return stops
+    return [stops[i] for i in idx]
 
 
 def preview_trip(branch_id, form):
@@ -104,7 +119,24 @@ def preview_trip(branch_id, form):
     if not veh or veh["BRANCH_ID"] != branch_id:
         raise ValidationError("tmErrVehicle")
     stops = _build_stops(branch_id, form)
-    return eta.preview(veh, stops)
+    saved = None
+    if form.get("OPTIMIZE") == "1" and len(stops) > 1:     # update 218: the shortest order (Google)
+        before = eta.preview(veh, stops)
+        order = eta.optimize(veh, stops)
+        if order:
+            stops = [stops[i] for i in order]
+            for i, s in enumerate(stops, 1):
+                s["SEQ"] = i
+            out = eta.preview(veh, stops)
+            if before.get("km") is not None and out.get("km") is not None:
+                saved = {"km": round(before["km"] - out["km"], 1), "min": before["min"] - out["min"]}
+            out["saved"] = saved
+            out["order"] = [s["IDX"] for s in stops]
+            out["optimized"] = True
+            return out
+    out = eta.preview(veh, stops)
+    out["order"] = [s["IDX"] for s in stops]
+    return out
 
 
 def create_trip(branch_id, form, ope_user):
@@ -119,6 +151,7 @@ def create_trip(branch_id, form, ope_user):
         raise ValidationError("tmErrDriver")
     stops = _build_stops(branch_id, form)
     for s in stops:
+        s.pop("IDX", None)
         s.update({ "STOP_STATUS": STOP_WAIT, "DONE_TIME": None, "DONE_LAT": None, "DONE_LNG": None,
                   "PHOTO": None, "NOTE": None, "LINE_ONWAY": None, "LINE_DONE": None})
     day = today_local().strftime("%y%m%d")

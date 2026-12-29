@@ -340,6 +340,11 @@ are kept in `AOITS_SYSLOG` (14 days), the checks in `AOITS_HEALTH` (7 days).
 customer's LINE when "Also send to the customer's LINE" is ticked (shown for customers linked to LINE); "Send to LINE
 only" sends without printing. The same public https address is needed as for the queue QR (update 47).
 
+## Stop order: manual and shortest (update 218)
+
+- In the route check of a new trip each stop has **▲ ▼** (move) and **✕** (remove); the map, distances and times are worked out again at once and the trip is created in that order.
+- **✨ แนะนำลำดับที่ระยะทางสั้นที่สุด**: Google's shortest order (counted as a round trip back to the mill), with how many km / minutes it saves and **↩ ใช้ลำดับเดิม** to go back. Needs `AOI_GOOGLE_ROUTES_KEY` and the truck's mill point.
+
 ## Check the route before creating a trip (update 217)
 
 - New trip page: **🔍 ตรวจเส้นทางก่อนสร้างเที่ยว** shows the map (mill → stops → red pin at the last stop), each stop's distance, drive time and time after leaving (with unloading), the whole-trip total, and stops Google could not find (orange). Pressing **สร้างเที่ยว** the first time shows this check; the second press creates the trip. Changing the stops asks for a new check. Nothing is saved by the check.

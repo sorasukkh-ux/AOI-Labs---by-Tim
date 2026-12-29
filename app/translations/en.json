@@ -3483,5 +3483,14 @@
  "tmPrevWorking": "Finding the route…",
  "tmPrevChanged": "Stops changed: check the route again",
  "tmPrevLegTo": "to here",
- "tmPrevArriveAfter": "arrives after leaving"
+ "tmPrevArriveAfter": "arrives after leaving",
+ "tmUp": "Up",
+ "tmDown": "Down",
+ "tmRemoveStop": "Remove this stop",
+ "tmOptimize": "Suggest the shortest order (Google)",
+ "tmOptDone": "New order: {km} km shorter · {min} min faster",
+ "tmOptSame": "The current order is already the best",
+ "tmOptNo": "No suggestion (needs AOI_GOOGLE_ROUTES_KEY and the mill point)",
+ "tmOptUndo": "Back to the old order",
+ "tmManualNote": "Order the stops yourself: ▲ ▼ to move a stop, ✕ to remove it; the map and times are worked out again (the suggestion counts the drive back to the mill)"
 }

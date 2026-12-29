@@ -2217,3 +2217,8 @@ thead .hc-name { background: #173e80 !important; color: #fff !important; }
 /* update 217: route check before creating a trip */
 .tm-prev-bad { color: #b45309; }
 #tm-prev-map[hidden] { display: none; }
+/* update 218: manual stop order */
+.tm-row-tools { display: flex; gap: 6px; margin-left: auto; }
+.tm-mini { min-width: 40px; padding: 4px 8px; }
+#tm-opt-msg { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+#tm-opt-msg[hidden] { display: none; }

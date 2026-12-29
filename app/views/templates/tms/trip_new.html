@@ -26,14 +26,18 @@
   <div class="field-row mt14"><label class="field-label" for="tm-extra">{{ t('tmExtraStops') }}</label>
     <textarea id="tm-extra" name="EXTRA_STOPS" rows="3" placeholder="{{ t('tmExtraPh') }}">{{ values.get('EXTRA_STOPS') or '' }}</textarea></div>
   <div class="field-row"><label class="field-label" for="tm-note">{{ t('lblRemark') }}</label><input type="text" id="tm-note" name="NOTE" maxlength="200" value="{{ values.get('NOTE') or '' }}"></div>
+  <input type="hidden" name="STOP_ORDER" id="tm-stop-order" value="{{ values.get('STOP_ORDER') or '' }}">
   <button class="action full" type="button" id="tm-preview-btn">&#128269; {{ t('tmPreview') }}</button>
   <div id="tm-preview" hidden data-url="{{ url_for('tms.trip_preview') }}"
-       data-text='{{ {"min": t("tmMinutes"), "hours": t("tmHours"), "km": "km", "notFound": t("tmPrevNotFound"), "total": t("tmPrevTotal"), "wait": t("tmPrevWait"), "err": t("tmPlanErr"), "noKey": t("tmPrevNoKey"), "noStart": t("tmPrevNoStart"), "working": t("tmPrevWorking"), "home": t("tmStartHome"), "truck": t("tmStartTruck"), "changed": t("tmPrevChanged"), "server": t("errServer")}|tojson }}'>
+       data-text='{{ {"min": t("tmMinutes"), "hours": t("tmHours"), "km": "km", "notFound": t("tmPrevNotFound"), "total": t("tmPrevTotal"), "wait": t("tmPrevWait"), "err": t("tmPlanErr"), "noKey": t("tmPrevNoKey"), "noStart": t("tmPrevNoStart"), "working": t("tmPrevWorking"), "home": t("tmStartHome"), "truck": t("tmStartTruck"), "changed": t("tmPrevChanged"), "server": t("errServer"), "up": t("tmUp"), "down": t("tmDown"), "remove": t("tmRemoveStop"), "optDone": t("tmOptDone"), "optSame": t("tmOptSame"), "optNo": t("tmOptNo"), "undo": t("tmOptUndo")}|tojson }}'>
     <p class="card-title sub mt14">&#129517; {{ t('tmPreviewTitle') }}</p>
     <p class="tm-plan-sum" id="tm-prev-sum" hidden></p>
     <p class="notice warn" id="tm-prev-msg" hidden></p>
     <div id="tm-prev-map" class="tm-map"></div>
     <div id="tm-prev-rows"></div>
+    <p class="notice ok" id="tm-opt-msg" hidden><span></span> <button type="button" class="action small" id="tm-opt-undo">&#8617;&#65039; {{ t('tmOptUndo') }}</button></p>
+    <button class="action full mt6" type="button" id="tm-opt-btn">&#10024; {{ t('tmOptimize') }}</button>
+    <p class="cap-note tight">{{ t('tmManualNote') }}</p>
   </div>
   <button class="action primary full mt14" type="submit" id="tm-save">{{ t('tmCreateTrip') }}</button>
 </form>

@@ -236,6 +236,15 @@
     if (!box || !btn || !form) return;
     var text = JSON.parse(box.getAttribute("data-text") || "{}"), checked = false, busy = false, map = null, layers = [];
     var sum = document.getElementById("tm-prev-sum"), msg = document.getElementById("tm-prev-msg"), rows = document.getElementById("tm-prev-rows");
+    // update 218: manual order (▲ ▼ ✕) and Google's shortest order
+    var orderEl = document.getElementById("tm-stop-order"), optBtn = document.getElementById("tm-opt-btn");
+    var optMsg = document.getElementById("tm-opt-msg"), undoBtn = document.getElementById("tm-opt-undo");
+    var order = [], undoOrder = null;
+    function setOrder(list) { order = list.slice(); orderEl.value = order.join(","); }
+    function mini(label, title, fn) {
+      var b = document.createElement("button"); b.type = "button"; b.className = "action small tm-mini"; b.textContent = label; b.title = title;
+      b.setAttribute("aria-label", title); b.addEventListener("click", fn); return b;
+    }
     function say(t) { msg.textContent = t || ""; msg.hidden = !t; }
     function hm(min) { return min >= 60 ? Math.floor(min / 60) + " " + text.hours + " " + (min % 60) + " " + text.min : min + " " + text.min; }
     function short(s) { s = String(s || ""); return s.length > 24 ? s.slice(0, 23) + "\u2026" : s; }
@@ -253,18 +262,25 @@
         layers.push(M.place(map, [x.lat, x.lng], x.seq + ". " + short(x.name), x.last ? "dest" : "stop"));
         pts.push([x.lat, x.lng]);
       });
-      if (pts.length) M.fit(map, pts);
+      if (pts.length) { M.fit(map, pts); setTimeout(function () { M.fit(map, pts); }, 400); }   // again once the box has its size
     }
     function show(d) {
       rows.textContent = "";
-      d.rows.forEach(function (r) {
+      if (d.order) setOrder(d.order);
+      d.rows.forEach(function (r, i) {
         var row = document.createElement("div"), b = document.createElement("b"), s = document.createElement("span");
+        var tools = document.createElement("span");
         row.className = "tm-eta-row" + (r.found ? "" : " tm-prev-bad");
         b.textContent = r.seq + ". " + r.name;
         if (r.km !== null) s.textContent = "\uD83D\uDCCF " + r.km.toFixed(1) + " km \u00B7 \u23F1\uFE0F " + hm(r.min) + " \u00B7 +" + hm(r.after);
         else s.textContent = "\u26A0\uFE0F " + text.notFound;
-        row.appendChild(b); row.appendChild(s); rows.appendChild(row);
+        tools.className = "tm-row-tools";
+        if (i > 0) tools.appendChild(mini("\u25B2", text.up, function () { var o = order.slice(); o.splice(i - 1, 0, o.splice(i, 1)[0]); setOrder(o); hideOpt(); run(); }));
+        if (i < d.rows.length - 1) tools.appendChild(mini("\u25BC", text.down, function () { var o = order.slice(); o.splice(i + 1, 0, o.splice(i, 1)[0]); setOrder(o); hideOpt(); run(); }));
+        if (d.rows.length > 1) tools.appendChild(mini("\u2715", text.remove, function () { var o = order.slice(); o.splice(i, 1); setOrder(o); hideOpt(); run(); }));
+        row.appendChild(b); row.appendChild(s); row.appendChild(tools); rows.appendChild(row);
       });
+      optBtn.hidden = d.rows.length < 2;
       if (d.km !== null) {
         sum.textContent = "\uD83D\uDE9A " + text.total + ": " + hm(d.min) + " \u00B7 " + d.km.toFixed(1) + " km (" + text.wait.replace("{n}", d.wait) + ": " +
           hm(d.rows.length ? d.rows[d.rows.length - 1].after : d.min) + ")";
@@ -273,24 +289,38 @@
       say(!d.start ? text.noStart : (d.err ? text.err + " " + d.err : (!d.has_key ? text.noKey : "")));
       draw(d);
     }
-    function run() {
+    function hideOpt() { optMsg.hidden = true; undoOrder = null; }
+    function run(optimize) {
       if (busy) return;
-      busy = true; btn.disabled = true; box.hidden = false; say(text.working); sum.hidden = true;
-      var data = new FormData(form);
+      busy = true; btn.disabled = true; optBtn.disabled = true; box.hidden = false; say(text.working); sum.hidden = true;
+      var data = new FormData(form), before = order.slice();
+      if (optimize) data.set("OPTIMIZE", "1");
       fetch(box.getAttribute("data-url"), { method: "POST", body: data, credentials: "same-origin", headers: { "Accept": "application/json" } })
         .then(function (r) { return r.json(); })
         .then(function (d) {
-          busy = false; btn.disabled = false;
+          busy = false; btn.disabled = false; optBtn.disabled = false;
           if (!d.ok) { say(d.error || text.server); return; }
+          var first = !checked;
           checked = true; show(d);
-          box.scrollIntoView({ behavior: "smooth", block: "start" });
+          if (optimize) {
+            var span = optMsg.querySelector("span");
+            if (!d.optimized) { span.textContent = text.optNo; undoBtn.hidden = true; }
+            else if (d.order.join(",") === before.join(",") || !d.saved || d.saved.km <= 0) { span.textContent = text.optSame; undoBtn.hidden = true; }
+            else { span.textContent = text.optDone.replace("{km}", d.saved.km.toFixed(1)).replace("{min}", Math.max(0, d.saved.min)); undoOrder = before; undoBtn.hidden = false; }
+            optMsg.hidden = false;
+          }
+          if (first) box.scrollIntoView({ behavior: "smooth", block: "start" });
         })
-        .catch(function () { busy = false; btn.disabled = false; checked = true; say(text.server); });
+        .catch(function () { busy = false; btn.disabled = false; optBtn.disabled = false; checked = true; say(text.server); });
     }
-    btn.addEventListener("click", run);
-    form.addEventListener("submit", function (e) { if (!checked) { e.preventDefault(); run(); } });   // look first, then create
+    btn.addEventListener("click", function () { run(false); });
+    optBtn.addEventListener("click", function () { run(true); });
+    undoBtn.addEventListener("click", function () { if (undoOrder) { setOrder(undoOrder); hideOpt(); run(false); } });
+    form.addEventListener("submit", function (e) { if (!checked) { e.preventDefault(); run(false); } });   // look first, then create
     form.addEventListener("input", function (e) {
-      if (e.target.name === "NOTE" || !checked) return;
+      if (e.target.name === "NOTE" || e.target.name === "STOP_ORDER") return;
+      if (e.target.name === "EXTRA_STOPS" || e.target.name === "ORD_ID") { setOrder([]); hideOpt(); }   // the stops changed
+      if (!checked) return;
       checked = false; say(text.changed);
     });
   }

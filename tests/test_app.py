@@ -8791,3 +8791,41 @@ class Update217(Update213):
             self.assertEqual(col(tms.TRIP).count_documents({}), 0)                  # nothing saved
         r = self.client.post("/tms/new/preview", data=dict(form, EXTRA_STOPS="")).get_json()
         self.assertFalse(r["ok"])
+
+
+class Update218(Update213):
+    """Manual stop order and Google's shortest order on the new trip page."""
+    def test_order_and_optimize(self):
+        from app.models import tms
+        from app.models.base import col
+        self.login("admin", "factory1")
+        self.post("/tms", {"PLATE": "ทด123456", "VEH_TYPE": "6W"}, "/tms")
+        with self.app.app_context():
+            col(tms.VEH).update_one({"VEH_ID": "V001"}, {"$set": {"HOME_LAT": 16.44, "HOME_LNG": 102.83}})
+        page = self.client.get("/tms/new").get_data(as_text=True)
+        self.assertIn('id="tm-opt-btn"', page)
+        csrf = re.search(r'name="csrf_token" value="([^"]+)"', page).group(1)
+        form = {"csrf_token": csrf, "VEH_ID": "V001", "DRIVER_NAME": "x", "EXTRA_STOPS": "A อ.เมือง\nB อ.เมือง\nC อ.เมือง"}
+        opt = mock.MagicMock(); opt.read.return_value = json.dumps({"routes": [{"optimizedIntermediateWaypointIndex": [2, 0, 1]}]}).encode()
+        opt.__enter__ = lambda s: s; opt.__exit__ = lambda *a: False
+        with mock.patch.dict(os.environ, {"AOI_GOOGLE_ROUTES_KEY": "rk"}), \
+                mock.patch("app.models.eta.urllib.request.urlopen", side_effect=[
+                    self._resp([(40000, 3000, 1, 1), (30000, 2400, 2, 2), (20000, 1500, 3, 3)]), opt,
+                    self._resp([(10000, 900, 3, 3), (12000, 1000, 1, 1), (8000, 700, 2, 2)])]) as op:
+            r = self.client.post("/tms/new/preview", data=dict(form, OPTIMIZE="1")).get_json()
+            self.assertEqual(json.loads(op.call_args_list[1][0][0].data)["optimizeWaypointOrder"], True)
+        self.assertTrue(r["optimized"])
+        self.assertEqual(r["order"], [2, 0, 1])
+        self.assertEqual([x["name"] for x in r["rows"]], ["C อ.เมือง", "A อ.เมือง", "B อ.เมือง"])
+        self.assertEqual(r["saved"], {"km": 60.0, "min": 71})
+        # manual: B first, C removed
+        r = self.client.post("/tms/new/preview", data=dict(form, STOP_ORDER="1,0")).get_json()
+        self.assertEqual([x["name"] for x in r["rows"]], ["B อ.เมือง", "A อ.เมือง"])
+        r = self.client.post("/tms/new/preview", data=dict(form, STOP_ORDER="7,0")).get_json()    # stale order: ignored
+        self.assertEqual(len(r["rows"]), 3)
+        self.client.post("/tms/new", data=dict(form, STOP_ORDER="2,1,0"))
+        with self.app.app_context():
+            t = col(tms.TRIP).find_one({})
+            self.assertEqual([s["ADDRESS"] for s in t["STOPS"]], ["C อ.เมือง", "B อ.เมือง", "A อ.เมือง"])
+            self.assertEqual([s["SEQ"] for s in t["STOPS"]], [1, 2, 3])
+            self.assertNotIn("IDX", t["STOPS"][0])
