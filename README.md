@@ -340,6 +340,10 @@ are kept in `AOITS_SYSLOG` (14 days), the checks in `AOITS_HEALTH` (7 days).
 customer's LINE when "Also send to the customer's LINE" is ticked (shown for customers linked to LINE); "Send to LINE
 only" sends without printing. The same public https address is needed as for the queue QR (update 47).
 
+## Truck tags on the maps (update 212)
+
+- Each truck on the live map, trip map and truck page shows a white tag with 🚚 and its plate above a small dot (red = engine on, grey = off on the live map), so several trucks can be told apart. Works on Google Maps and OpenStreetMap.
+
 ## Trip map uses the truck's GPS box (update 211)
 
 - A trip on a truck with a GPS box (or the Traccar phone test) is now drawn from the box's positions between the trip start and end; the red dot is the box's latest position and the distance is counted from the box. Trucks without a box still use the driver's phone.

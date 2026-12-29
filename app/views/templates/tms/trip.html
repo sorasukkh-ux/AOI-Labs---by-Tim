@@ -8,7 +8,7 @@
   <div class="card-head"><p class="card-title">&#128666; {{ tr.PLATE }} · {{ tr.DRIVER_NAME }}{% if tr.DRIVER_MOBILE %} · {{ tr.DRIVER_MOBILE }}{% endif %}</p>
     <span class="badge tm-st-{{ tr.TRIP_STATUS }}">{{ t('tmStatus' ~ tr.TRIP_STATUS) }}</span></div>
   <p class="hr-meta">{{ t('tmDistance') }}: {{ (track.km or 0)|num(1) }} km{% if track.time %} · {{ t('tmLastSeen') }} {{ fmt_time(track.time) }}{% endif %}{% if tr.NOTE %} · {{ tr.NOTE }}{% endif %}</p>
-  <div id="tm-map" class="tm-map" data-route-url="{{ url_for('tms.trip_route', trip_id=tr.TRIP_ID) }}" data-route='{{ track.route|tojson }}'
+  <div id="tm-map" class="tm-map" data-route-url="{{ url_for('tms.trip_route', trip_id=tr.TRIP_ID) }}" data-plate="{{ tr.PLATE }}" data-route='{{ track.route|tojson }}'
        data-last='{{ track.last|tojson }}' data-live="{{ '1' if tr.TRIP_STATUS == 'R' else '0' }}"></div>
   <p class="cap-note tight">{{ t('tmMapNoteBox') if track.box else t('tmMapNote') }}</p>
 </div>

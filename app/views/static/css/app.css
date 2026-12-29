@@ -2193,4 +2193,8 @@ thead .hc-name { background: #173e80 !important; color: #fff !important; }
 .hc .hc-sw.c-S { background: #e5484d; } .hc .hc-sw.c-K { background: #f5a524; } .hc .hc-sw.c-L { background: #30a46c; } .hc .hc-sw.c-U { background: #8b95a5; }
 @media (min-width: 720px) { .hc2 { display: grid; grid-template-columns: 1fr 1fr; } .hc2-band { grid-column: 1 / -1; } .hc2-big b { font-size: 40px; } }
 /* update 208: Google Maps marker labels above the dot */
-.tm-gm-label { transform: translateY(-18px); text-shadow: 0 0 3px #fff, 0 0 3px #fff; }
+/* update 212: truck tags (plate) on the maps */
+.tm-gm-label { background: #fff; border: 2px solid #dc2626; border-radius: 999px; padding: 3px 9px; white-space: nowrap;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.25); }
+.leaflet-tooltip.tm-lf-label { background: #fff; border: 2px solid #dc2626; border-radius: 999px; padding: 3px 9px; font-weight: 700;
+  font-size: 13px; color: #0f172a; box-shadow: 0 2px 6px rgba(15, 23, 42, 0.25); }

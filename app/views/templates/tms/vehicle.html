@@ -9,7 +9,7 @@
   {% if v.GPS_ID %}
   <p class="hr-meta">&#128752; {{ t('gpsBox') }} {{ v.GPS_ID }}{% if v.GPS_TIME %} · {{ t('tmLastSeen') }} {{ fmt_datetime(v.GPS_TIME) }}{% endif %}{% if v.get('GPS_IGN') is not none %} · {{ t('gpsIgnOn') if v.GPS_IGN else t('gpsIgnOff') }}{% endif %}{% if v.get('GPS_SPEED') is not none %} · {{ v.GPS_SPEED|num(0) }} km/h{% endif %}{% if v.get('GPS_POWER') is not none %} · {{ v.GPS_POWER|num(1) }} V{% endif %}</p>
   <form method="get" class="row-inline"><input type="date" name="day" value="{{ day }}" aria-label="{{ t('gpsDay') }}"><button class="action small" type="submit">{{ t('gpsShowDay') }}</button></form>
-  <div id="tm-map" class="tm-map" data-route-url="{{ url_for('tms.vehicle_route', veh_id=v.VEH_ID) }}" data-route='{{ route|tojson }}'
+  <div id="tm-map" class="tm-map" data-route-url="{{ url_for('tms.vehicle_route', veh_id=v.VEH_ID) }}" data-plate="{{ v.PLATE }}" data-route='{{ route|tojson }}'
        data-last='{{ [v.GPS_LAT, v.GPS_LNG]|tojson if v.get('GPS_LAT') is not none else 'null' }}' data-live="1"
        data-home='{{ [v.HOME_LAT, v.HOME_LNG, v.HOME_RADIUS]|tojson if v.get('HOME_LAT') is not none and v.HOME_RADIUS else 'null' }}'></div>
   {% else %}<p class="notice warn">{{ t('gpsNoBox') }}</p>{% endif %}

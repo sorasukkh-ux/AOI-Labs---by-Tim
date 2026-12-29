@@ -8580,3 +8580,13 @@ class Update211(Update197):
         self.assertGreater(k["km"], 9)
         page = self.client.get("/tms/TR9").get_data(as_text=True)
         self.assertIn("data-last='[16.5, 102.9]'", page)
+
+
+class Update212(Base):
+    """Trucks on the maps carry their plate in a tag."""
+    def test_tag(self):
+        js = open("app/views/static/js/tms_map.js", encoding="utf-8").read()
+        self.assertIn("labelOrigin", js)
+        self.assertIn('getAttribute("data-plate")', js)
+        for p in ("trip", "vehicle"):
+            self.assertIn("data-plate=", open("app/views/templates/tms/%s.html" % p, encoding="utf-8").read())

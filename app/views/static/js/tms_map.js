@@ -19,8 +19,8 @@
       line: function (map) { return L.polyline([], { color: "#2563eb", weight: 4 }).addTo(map); },
       setLine: function (line, pts) { line.setLatLngs(pts || []); },
       dot: function (map, pos, colour, label) {
-        var m = L.circleMarker(pos, { radius: 9, color: "#fff", weight: 3, fillColor: colour, fillOpacity: 1 }).addTo(map);
-        if (label) m.bindTooltip(label, { permanent: true, direction: "top", offset: [0, -10] });
+        var m = L.circleMarker(pos, { radius: 7, color: "#fff", weight: 3, fillColor: colour, fillOpacity: 1 }).addTo(map);
+        if (label) m.bindTooltip("\uD83D\uDE9A " + label, { permanent: true, direction: "top", offset: [0, -8], className: "tm-lf-label" });
         return m;
       },
       move: function (m, pos, colour) { m.setLatLng(pos); if (colour) m.setStyle({ fillColor: colour }); },
@@ -42,8 +42,11 @@
       setLine: function (line, pts) { line.setPath((pts || []).map(ll)); },
       dot: function (map, pos, colour, label) {
         return new g.Marker({ map: map, position: ll(pos),
-          icon: { path: g.SymbolPath.CIRCLE, scale: 9, fillColor: colour, fillOpacity: 1, strokeColor: "#fff", strokeWeight: 3 },
-          label: label ? { text: label, fontWeight: "700", fontSize: "12px", className: "tm-gm-label" } : null });
+          // update 212: the plate in a white tag above the dot, so several trucks can be told apart
+          icon: { path: g.SymbolPath.CIRCLE, scale: 7, fillColor: colour, fillOpacity: 1, strokeColor: "#fff", strokeWeight: 3,
+                  labelOrigin: new g.Point(0, -3.4) },
+          label: label ? { text: "\uD83D\uDE9A " + label, color: "#0f172a", fontWeight: "700", fontSize: "13px", className: "tm-gm-label" } : null,
+          zIndex: 10 });
       },
       move: function (m, pos, colour) {
         m.setPosition(ll(pos));
@@ -80,7 +83,7 @@
     function draw(route, last) {
       M.setLine(line, route);
       if (last && last[0] !== null) {
-        if (!truck) truck = M.dot(map, last, "#dc2626"); else M.move(truck, last);
+        if (!truck) truck = M.dot(map, last, "#dc2626", el.getAttribute("data-plate") || ""); else M.move(truck, last);
       }
       if (!fitted && route && route.length > 1) { M.fit(map, route); fitted = true; }
       else if (!fitted && last && last[0] !== null) { M.fit(map, [last]); fitted = true; }
