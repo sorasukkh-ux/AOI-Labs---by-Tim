@@ -91,7 +91,7 @@ def trip_new():
 @require(MENU)
 def trip_view(trip_id):
     t = _own(trip_id)
-    return _map_page(render_template("tms/trip.html", tr=t, driver_link=driver_url(t), route=tms.route(trip_id),
+    return _map_page(render_template("tms/trip.html", tr=t, driver_link=driver_url(t), track=tms.track(t),
                                      can_edit=can(MENU, "edit")))
 
 
@@ -136,8 +136,8 @@ def trip_driver_line(trip_id):
 @require(MENU)
 def trip_route(trip_id):
     t = _own(trip_id)
-    return jsonify({"route": tms.route(trip_id), "last": [t.get("LAST_LAT"), t.get("LAST_LNG")] if t.get("LAST_LAT") is not None else None,
-                    "status": t["TRIP_STATUS"]})
+    k = tms.track(t)
+    return jsonify({"route": k["route"], "last": k["last"], "km": k["km"], "status": t["TRIP_STATUS"]})
 
 
 @bp.route("/<trip_id>/stop/<int:seq>.jpg")

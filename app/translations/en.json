@@ -3239,7 +3239,7 @@
  "tmTrip": "Trip",
  "tmDistance": "Distance (GPS)",
  "tmLastSeen": "Last position",
- "tmMapNote": "OpenStreetMap map, needs internet. Positions come from the driver's phone every 30 s.",
+ "tmMapNote": "Positions come from the driver's phone every 30 s (needs internet).",
  "tmDriverLink": "Driver link",
  "tmDriverLinkNote": "The driver scans the QR or opens the link on the phone and taps Start. No sign-in. Keep the link private.",
  "tmSendDriverLine": "Send the link to the driver by LINE",
@@ -3449,5 +3449,6 @@
  "hrErrDelPaid": "Cannot delete: {n} confirmed payslip(s) - set the worker to left instead",
  "hrErrDelUsed": "Has {att} attendance days, {adv} advances, {leave} leave: tick to delete them too",
  "hrDeleted": "Worker {name} ({id}) deleted",
- "vcClearAsk": "Clear the spoken text and everything typed in the form below?"
+ "vcClearAsk": "Clear the spoken text and everything typed in the form below?",
+ "tmMapNoteBox": "Positions come from the truck's GPS box, updated every 30 s."
 }

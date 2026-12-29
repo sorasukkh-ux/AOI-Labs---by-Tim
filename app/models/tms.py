@@ -199,6 +199,31 @@ def route(trip_id):
     return [[p["LAT"], p["LNG"]] for p in sorted(col(POS).find({"TRIP_ID": trip_id}, NO_ID), key=lambda p: p["POS_TIME"])]
 
 
+def track(t):
+    """update 211: what the trip map shows. A truck with a GPS box sends no phone positions, so its trip is drawn from
+    the box's positions between the trip start and end, and the truck dot is the box's last position."""
+    out = {"route": route(t["TRIP_ID"]), "last": [t["LAST_LAT"], t["LAST_LNG"]] if t.get("LAST_LAT") is not None else None,
+           "km": t.get("DIST_KM") or 0, "time": t.get("LAST_TIME"), "box": False}
+    veh = col(VEH).find_one({"VEH_ID": t.get("VEH_ID")}, NO_ID) if t.get("VEH_ID") else None
+    if not veh or not veh.get("GPS_ID"):
+        return out
+    from .gps import VPOS, _aware
+    out["box"] = True
+    if t.get("START_TIME"):
+        start, end = _aware(t["START_TIME"]), _aware(t["END_TIME"]) if t.get("END_TIME") else None
+        rows = [p for p in col(VPOS).find({"VEH_ID": veh["VEH_ID"]}, NO_ID)
+                if _aware(p["POS_TIME"]) >= start and (end is None or _aware(p["POS_TIME"]) <= end)]
+        pts = [[p["LAT"], p["LNG"]] for p in sorted(rows, key=lambda p: _aware(p["POS_TIME"]))]
+        if pts:
+            out["route"] = pts
+            out["km"] = round(sum(_haversine(pts[i - 1], pts[i]) for i in range(1, len(pts))), 1)
+    if t.get("TRIP_STATUS") in (PLANNED, RUNNING) and veh.get("GPS_LAT") is not None:
+        out["last"], out["time"] = [veh["GPS_LAT"], veh["GPS_LNG"]], veh.get("GPS_TIME")
+    elif out["route"]:
+        out["last"] = out["route"][-1]
+    return out
+
+
 def _jpeg(data):
     import io
     from PIL import Image, ImageOps

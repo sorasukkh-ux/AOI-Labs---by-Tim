@@ -8553,3 +8553,30 @@ class Update210(Base):
         for p in glob.glob("app/views/templates/**/*.html", recursive=True):
             s = open(p, encoding="utf-8").read()
             self.assertIsNone(re.search(r'="\{\{[^}]*\|tojson', s), p)
+
+
+class Update211(Update197):
+    """A trip of a truck with a GPS box is drawn from the box's positions (the phone does not send any)."""
+    def test_positions_and_alerts(self):
+        pass
+
+    def test_trip_from_box(self):
+        from datetime import datetime, timezone
+        from app.models import tms
+        from app.models.base import col
+        self._setup()
+        ctx = self.app.app_context(); ctx.push(); self.addCleanup(ctx.pop)
+        col(tms.TRIP).insert_one({"TRIP_ID": "TR9", "BRANCH_ID": "factory1", "VEH_ID": "V001", "PLATE": "ทด123456",
+                                  "DRIVER_NAME": "x", "DRIVER_KEY": "dk", "TRIP_STATUS": "R", "STOPS": [], "DIST_KM": 0, "LAST_LAT": None,
+                                  "START_TIME": datetime(2026, 12, 23, 2, 0, tzinfo=timezone.utc), "END_TIME": None})
+        with mock.patch.dict(os.environ, {"AOI_GPS_KEY": "k1"}):
+            self._pos(16.40, 102.80, when="2026-12-23T01:00:00Z")      # before the trip: not on the trip
+            self._pos(16.44, 102.83, when="2026-12-23T03:00:00Z")
+            self._pos(16.50, 102.90, when="2026-12-23T03:10:00Z")
+        k = tms.track(tms.trip("TR9") if hasattr(tms, "trip") else col(tms.TRIP).find_one({"TRIP_ID": "TR9"}))
+        self.assertTrue(k["box"])
+        self.assertEqual(k["route"], [[16.44, 102.83], [16.5, 102.9]])
+        self.assertEqual(k["last"], [16.5, 102.9])
+        self.assertGreater(k["km"], 9)
+        page = self.client.get("/tms/TR9").get_data(as_text=True)
+        self.assertIn("data-last='[16.5, 102.9]'", page)
