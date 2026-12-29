@@ -25,7 +25,22 @@
     if (!panel.hidden && !Speech && !canRecord) { setStatus(text.noMic); mic.hidden = true; area.focus(); }
   });
   q(".voice-close").addEventListener("click", function () { if (listening) { if (canRecord) recordStop(); else stop(); } panel.hidden = true; });
-  q(".voice-clear").addEventListener("click", function () { area.value = ""; showError(""); area.focus(); });
+  // update 209 (Tim): "ล้าง" empties the spoken text AND the form below (back to its starting values) - after a question
+  q(".voice-clear").addEventListener("click", function () {
+    var go = function () {
+      area.value = ""; showError(""); setStatus("");
+      if (form) {
+        form.reset();
+        Array.prototype.forEach.call(form.elements, function (f) {
+          if (f.classList) f.classList.remove("voice-filled", "voice-check");
+          if (f.type !== "hidden" && f.type !== "submit" && f.type !== "button") f.dispatchEvent(new Event("change", { bubbles: true }));
+        });
+        if (kind === "milling" && window.AOIRegister && window.AOIRegister.clear) window.AOIRegister.clear();
+      }
+      area.focus();
+    };
+    if (window.AOIModal && text.clearAsk) window.AOIModal.confirm(text.clearAsk).then(function (ok) { if (ok) go(); }); else go();
+  });
 
   // ----- listening -----
   // update 162: iPhone Safari stalls with continuous recognition (it says "listening" and nothing comes back), so on

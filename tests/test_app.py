@@ -8273,7 +8273,7 @@ class Update197(Base):
         self.assertEqual((live[0]["plate"], live[0]["gps"]), ("ทด123456", True))
         page = self.text("/tms/vehicle/V001")
         self.assertIn("ขับเร็วเกิน", page)
-        self.assertIn('data-home="[16.44, 102.83, 500.0]"', page)
+        self.assertIn("data-home='[16.44, 102.83, 500.0]'", page)
 
     def test_trip_fed_by_box_and_user_link(self):
         from app.models import line_link, tms
@@ -8306,7 +8306,7 @@ class Update198(Base):
             col("AOIMS_VEHICLE").update_one({"VEH_ID": "V001"}, {"$set": {"GPS_ID": "880001"}})
         r = self.client.get("/tms/vehicle/V001")
         self.assertEqual(r.status_code, 200)
-        self.assertIn('data-last="null"', r.get_data(as_text=True))
+        self.assertIn("data-last='null'", r.get_data(as_text=True))
 
 
 class Update199(Base):
@@ -8532,3 +8532,24 @@ class Update208(Base):
             self.post("/tms", {"PLATE": "1กข", "VEH_TYPE": "6W"}, "/tms")
             self.assertEqual(self.client.get("/tms/vehicle/V001").status_code, 200)
         self.assertIn("AOIMapsReady", self.text("/static/js/tms_map.js"))
+
+
+class Update209(Base):
+    """ล้าง in the voice box clears the form below too (after a question)."""
+    def test_clear_wired(self):
+        js = open("app/views/static/js/voice.js", encoding="utf-8").read()
+        self.assertIn("form.reset()", js)
+        self.assertIn("AOIRegister.clear", js)
+        self.assertIn("clear:", open("app/views/static/js/register.js", encoding="utf-8").read())
+        self.login("admin", "factory1", "aoi12345")
+        page = self.client.get("/service/milling/new").get_data(as_text=True)
+        self.assertIn("clearAsk", page)
+
+
+class Update210(Base):
+    """The truck data on the map pages is valid JSON in the HTML (it broke the live map once a truck had a position)."""
+    def test_tojson_attrs_single_quoted(self):
+        import glob, re
+        for p in glob.glob("app/views/templates/**/*.html", recursive=True):
+            s = open(p, encoding="utf-8").read()
+            self.assertIsNone(re.search(r'="\{\{[^}]*\|tojson', s), p)

@@ -106,7 +106,10 @@
     });
   }
   // update 161: the voice form (voice.js) picks the customer it heard, or lists the matches
-  window.AOIRegister = { choose: choose, results: function (list, name) { if (name) nameInput.value = name; renderResults(list); } };
+  window.AOIRegister = { choose: choose, results: function (list, name) { if (name) nameInput.value = name; renderResults(list); },
+    // update 209: "ล้าง" in the voice box empties the customer too
+    clear: function () { clearCustomer(); nameInput.value = ""; scanInput.value = ""; results.hidden = true; if (newRow) newRow.hidden = true;
+                         toggleDelivery(); showError(""); markStale(); } };
   scanInput.addEventListener("change", scan);
   scanInput.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); scan(); } });
 

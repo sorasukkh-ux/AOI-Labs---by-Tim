@@ -3448,5 +3448,6 @@
  "hrDelPaidNote": "Cannot delete: {n} confirmed payslip(s). The law asks to keep wage records - set the status to “left” instead.",
  "hrErrDelPaid": "Cannot delete: {n} confirmed payslip(s) - set the worker to left instead",
  "hrErrDelUsed": "Has {att} attendance days, {adv} advances, {leave} leave: tick to delete them too",
- "hrDeleted": "Worker {name} ({id}) deleted"
+ "hrDeleted": "Worker {name} ({id}) deleted",
+ "vcClearAsk": "Clear the spoken text and everything typed in the form below?"
 }

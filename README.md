@@ -340,6 +340,14 @@ are kept in `AOITS_SYSLOG` (14 days), the checks in `AOITS_HEALTH` (7 days).
 customer's LINE when "Also send to the customer's LINE" is ticked (shown for customers linked to LINE); "Send to LINE
 only" sends without printing. The same public https address is needed as for the queue QR (update 47).
 
+## Live truck map fix (update 210)
+
+- The live truck map broke (JSON error) as soon as a truck had a position, on both OpenStreetMap and Google Maps. The truck data in the page is now written safely.
+
+## Voice box "ล้าง" clears the whole form (update 209)
+
+- On Milling Registration and Customer Registration, **ล้าง** in the voice box now asks first, then empties the spoken text **and** the form below (back to its starting values, customer cleared, voice marks removed).
+
 ## Google Maps on the TMS maps (update 208)
 
 `AOI_GOOGLE_MAPS_KEY=<Maps JavaScript API key>` in `.env` (restart): the trip, live and truck maps use Google Maps

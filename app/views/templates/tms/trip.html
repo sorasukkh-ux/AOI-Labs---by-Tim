@@ -8,8 +8,8 @@
   <div class="card-head"><p class="card-title">&#128666; {{ tr.PLATE }} · {{ tr.DRIVER_NAME }}{% if tr.DRIVER_MOBILE %} · {{ tr.DRIVER_MOBILE }}{% endif %}</p>
     <span class="badge tm-st-{{ tr.TRIP_STATUS }}">{{ t('tmStatus' ~ tr.TRIP_STATUS) }}</span></div>
   <p class="hr-meta">{{ t('tmDistance') }}: {{ (tr.DIST_KM or 0)|num(1) }} km{% if tr.LAST_TIME %} · {{ t('tmLastSeen') }} {{ fmt_time(tr.LAST_TIME) }}{% endif %}{% if tr.NOTE %} · {{ tr.NOTE }}{% endif %}</p>
-  <div id="tm-map" class="tm-map" data-route-url="{{ url_for('tms.trip_route', trip_id=tr.TRIP_ID) }}" data-route="{{ route|tojson }}"
-       data-last="{{ [tr.LAST_LAT, tr.LAST_LNG]|tojson if tr.LAST_LAT is not none else 'null' }}" data-live="{{ '1' if tr.TRIP_STATUS == 'R' else '0' }}"></div>
+  <div id="tm-map" class="tm-map" data-route-url="{{ url_for('tms.trip_route', trip_id=tr.TRIP_ID) }}" data-route='{{ route|tojson }}'
+       data-last='{{ [tr.LAST_LAT, tr.LAST_LNG]|tojson if tr.LAST_LAT is not none else 'null' }}' data-live="{{ '1' if tr.TRIP_STATUS == 'R' else '0' }}"></div>
   <p class="cap-note tight">{{ t('tmMapNote') }}</p>
 </div>
 
