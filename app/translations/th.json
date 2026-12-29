@@ -3472,5 +3472,16 @@
  "tmPlanLine": "ประมาณจากเส้นตรง",
  "tmPlanNone": "ยังแสดงเส้นทางไม่ได้: ใส่ AOI_GOOGLE_ROUTES_KEY ใน .env (หรือใส่พิกัด/ลิงก์ Google Maps ในที่อยู่จุดส่ง) และตั้งจุดโรงสีในหน้ารถ",
  "tmPlanErr": "Google หาเส้นทางไม่ได้ เหตุผลจาก Google:",
- "tmPlanWait": "กำลังรอ Google หาเส้นทาง (โหลดหน้านี้ใหม่อีกครั้ง)"
+ "tmPlanWait": "กำลังรอ Google หาเส้นทาง (โหลดหน้านี้ใหม่อีกครั้ง)",
+ "tmPreview": "ตรวจเส้นทางก่อนสร้างเที่ยว",
+ "tmPreviewTitle": "เส้นทางเที่ยวนี้ (ตรวจก่อนสร้าง)",
+ "tmPrevNotFound": "ไม่พบตำแหน่ง: ใส่ชื่ออำเภอ/จังหวัด หรือวางลิงก์ Google Maps",
+ "tmPrevTotal": "ทั้งเที่ยว",
+ "tmPrevWait": "รวมเวลาลงของจุดละ {n} นาที",
+ "tmPrevNoKey": "ยังไม่มี AOI_GOOGLE_ROUTES_KEY: แสดงได้เฉพาะจุดที่มีพิกัด/ลิงก์ Google Maps",
+ "tmPrevNoStart": "รถคันนี้ยังไม่มีจุดโรงสีหรือตำแหน่ง GPS: ตั้งจุดโรงสีในหน้ารถก่อน",
+ "tmPrevWorking": "กำลังหาเส้นทาง…",
+ "tmPrevChanged": "แก้จุดส่งแล้ว กดตรวจเส้นทางอีกครั้ง",
+ "tmPrevLegTo": "ไปจุดนี้",
+ "tmPrevArriveAfter": "ถึงหลังออกรถ"
 }

@@ -113,6 +113,12 @@ def _waypoint(s):
     if p:
         return {"location": {"latLng": {"latitude": p[0], "longitude": p[1]}}}
     address = (s.get("ADDRESS") or "").strip()
+    # update 217: a short name ("บ้านม่วงโป้") is looked for in the mill's province first (AOI_TMS_AREA, default ขอนแก่น);
+    # write the province in the address for a stop in another province
+    area = (os.environ.get("AOI_TMS_AREA") or "ขอนแก่น").strip()
+    if area and not any(w in address for w in (area, "จ.", "จังหวัด", "ไทย")) and "thailand" not in address.lower() \
+            and not re.search(r"\b\d{5}\b", address):
+        address += " " + area
     return {"address": address if "ไทย" in address or "thailand" in address.lower() else address + " ประเทศไทย"}
 
 
@@ -154,7 +160,7 @@ def _straight(origin, stops):
     for s in stops:
         p = stop_point(s)
         if not p:
-            break                                       # no point: this stop and the ones after it have no estimate
+            continue                                    # update 217: no point: skipped, the next stop counts from here
         km = _km(here, p) * 1.3                         # roads are longer than the straight line
         legs.append({"SEQ": s["SEQ"], "KM": round(km, 1), "MIN": max(1, round(km / AVG_KMH * 60)), "LAT": p[0], "LNG": p[1]})
         here = p
@@ -346,3 +352,41 @@ def heading(t, veh=None):
             if _km(a, b) >= 0.015:
                 return bearing(a, b)
     return None
+
+
+def preview(veh, stops):
+    """update 217: the route before the trip exists: start (mill point or truck) -> stops; distance / time per stop."""
+    fake = {"TRIP_ID": "", "VEH_ID": veh["VEH_ID"], "STOPS": stops}
+    start, kind = None, None
+    if veh.get("HOME_LAT") is not None:
+        start, kind = [veh["HOME_LAT"], veh["HOME_LNG"]], "home"
+    elif veh.get("GPS_LAT") is not None:
+        start, kind = [veh["GPS_LAT"], veh["GPS_LNG"]], "truck"
+    res, err = None, None
+    if start and routes_key():
+        try:
+            res = _google(start, stops, routes_key())
+        except Exception as e:                             # noqa: BLE001
+            err = str(e)[:200]
+    if start and res is None:
+        res = _straight(start, stops)
+        if res:
+            res["POLY"] = [start] + [[l["LAT"], l["LNG"]] for l in res["LEGS"]]
+    res = res or {"BY": "none", "LEGS": [], "POLY": []}
+    legs = {l["SEQ"]: l for l in res["LEGS"]}
+    rows, places, total, wait = [], [], 0, stop_minutes()
+    for i, s in enumerate(stops):
+        leg = legs.get(s["SEQ"])
+        pt = parse_point(s.get("ADDRESS")) or ([leg["LAT"], leg["LNG"]] if leg and leg.get("LAT") is not None else None)
+        if leg:
+            total += leg["MIN"] + (wait if i else 0)
+        rows.append({"seq": s["SEQ"], "name": s.get("CUST_NAME") or s.get("ADDRESS") or "", "address": s.get("ADDRESS") or "",
+                     "km": leg["KM"] if leg else None, "min": leg["MIN"] if leg else None, "after": total if leg else None,
+                     "found": bool(pt)})
+        if pt:
+            places.append({"lat": pt[0], "lng": pt[1], "seq": s["SEQ"], "name": s.get("CUST_NAME") or s.get("ADDRESS") or "",
+                           "done": False, "last": i == len(stops) - 1})
+    return {"by": res["BY"], "poly": res.get("POLY") or [], "places": places, "start": start, "start_kind": kind,
+            "rows": rows, "km": round(sum(l["KM"] for l in res["LEGS"]), 1) if res["LEGS"] else None,
+            "min": sum(l["MIN"] for l in res["LEGS"]) if res["LEGS"] else None, "err": err,
+            "has_key": bool(routes_key()), "wait": wait, "complete": len(res["LEGS"]) == len(stops)}

@@ -83,8 +83,19 @@ def trip_new():
             flash_ok("tmTripSaved", id=t["TRIP_ID"])
             return redirect(url_for("tms.trip_view", trip_id=t["TRIP_ID"]))
     drivers = hr.employees(branch)
-    return render_template("tms/trip_new.html", vehicles=tms.vehicles(branch, True), drivers=drivers,
-                           candidates=tms.candidates(branch), values=request.form)
+    return _map_page(render_template("tms/trip_new.html", vehicles=tms.vehicles(branch, True), drivers=drivers,
+                                     candidates=tms.candidates(branch), values=request.form))
+
+
+@bp.route("/new/preview", methods=["POST"])
+@require(MENU, "create")
+def trip_preview():
+    """update 217: check the route before creating the trip."""
+    try:
+        return jsonify(dict(tms.preview_trip(operating_branch(), request.form), ok=True))
+    except ValidationError as error:
+        from ..i18n import t as tr_
+        return jsonify({"ok": False, "error": tr_(error.key, **error.params)})
 
 
 @bp.route("/<trip_id>")

@@ -77,16 +77,7 @@ def candidates(branch_id):
     return sorted(out, key=lambda x: x["ORD_ID"])
 
 
-def create_trip(branch_id, form, ope_user):
-    from .hr import employee
-    veh = vehicle(form.get("VEH_ID") or "")
-    if not veh or veh["BRANCH_ID"] != branch_id:
-        raise ValidationError("tmErrVehicle")
-    driver_id = form.get("DRIVER_EMP_ID") or None
-    emp = employee(driver_id) if driver_id else None
-    driver_name = (emp or {}).get("EMP_NAME") or clean_text(form.get("DRIVER_NAME"), 100)
-    if not driver_name:
-        raise ValidationError("tmErrDriver")
+def _build_stops(branch_id, form):
     pick = {c["ORD_ID"]: c for c in candidates(branch_id)}
     stops = []
     for ord_id in form.getlist("ORD_ID") if hasattr(form, "getlist") else form.get("ORD_ID", []):
@@ -102,7 +93,33 @@ def create_trip(branch_id, form, ope_user):
         raise ValidationError("tmErrStops")
     stops = stops[:MAX_STOPS]
     for i, s in enumerate(stops, 1):
-        s.update({"SEQ": i, "STOP_STATUS": STOP_WAIT, "DONE_TIME": None, "DONE_LAT": None, "DONE_LNG": None,
+        s["SEQ"] = i
+    return stops
+
+
+def preview_trip(branch_id, form):
+    """update 217: the route of a trip before it is created (start -> stops), nothing saved."""
+    from . import eta
+    veh = vehicle(form.get("VEH_ID") or "")
+    if not veh or veh["BRANCH_ID"] != branch_id:
+        raise ValidationError("tmErrVehicle")
+    stops = _build_stops(branch_id, form)
+    return eta.preview(veh, stops)
+
+
+def create_trip(branch_id, form, ope_user):
+    from .hr import employee
+    veh = vehicle(form.get("VEH_ID") or "")
+    if not veh or veh["BRANCH_ID"] != branch_id:
+        raise ValidationError("tmErrVehicle")
+    driver_id = form.get("DRIVER_EMP_ID") or None
+    emp = employee(driver_id) if driver_id else None
+    driver_name = (emp or {}).get("EMP_NAME") or clean_text(form.get("DRIVER_NAME"), 100)
+    if not driver_name:
+        raise ValidationError("tmErrDriver")
+    stops = _build_stops(branch_id, form)
+    for s in stops:
+        s.update({ "STOP_STATUS": STOP_WAIT, "DONE_TIME": None, "DONE_LAT": None, "DONE_LNG": None,
                   "PHOTO": None, "NOTE": None, "LINE_ONWAY": None, "LINE_DONE": None})
     day = today_local().strftime("%y%m%d")
     trip = {"TRIP_ID": "TR%s%03d" % (day, Counter.next("TRIP-" + day)), "BRANCH_ID": branch_id, "TRIP_DATE": today_local().isoformat(),

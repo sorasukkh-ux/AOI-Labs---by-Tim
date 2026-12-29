@@ -340,6 +340,11 @@ are kept in `AOITS_SYSLOG` (14 days), the checks in `AOITS_HEALTH` (7 days).
 customer's LINE when "Also send to the customer's LINE" is ticked (shown for customers linked to LINE); "Send to LINE
 only" sends without printing. The same public https address is needed as for the queue QR (update 47).
 
+## Check the route before creating a trip (update 217)
+
+- New trip page: **🔍 ตรวจเส้นทางก่อนสร้างเที่ยว** shows the map (mill → stops → red pin at the last stop), each stop's distance, drive time and time after leaving (with unloading), the whole-trip total, and stops Google could not find (orange). Pressing **สร้างเที่ยว** the first time shows this check; the second press creates the trip. Changing the stops asks for a new check. Nothing is saved by the check.
+- A stop typed without its province is looked for in `AOI_TMS_AREA` (default ขอนแก่น), so "บ้านม่วงโป้" is not found in another province.
+
 ## Next-stop times refresh (update 216)
 
 - The next-stops card is worked out again every 5 minutes even when the truck stands still, and after 1 minute when the last try had no road (e.g. made before the Routes key was added).

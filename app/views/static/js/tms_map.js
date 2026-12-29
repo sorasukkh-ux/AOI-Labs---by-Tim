@@ -228,7 +228,75 @@
     setInterval(function () { getJSON(el.getAttribute("data-url"), function (d) { draw(d.trucks || []); }); }, 30000);
   }
 
+  // ----- update 217: check the route of a new trip before creating it -----
+  var MAPS = null;
+  function preview() {
+    var box = document.getElementById("tm-preview"), btn = document.getElementById("tm-preview-btn");
+    var form = document.getElementById("tm-trip-form");
+    if (!box || !btn || !form) return;
+    var text = JSON.parse(box.getAttribute("data-text") || "{}"), checked = false, busy = false, map = null, layers = [];
+    var sum = document.getElementById("tm-prev-sum"), msg = document.getElementById("tm-prev-msg"), rows = document.getElementById("tm-prev-rows");
+    function say(t) { msg.textContent = t || ""; msg.hidden = !t; }
+    function hm(min) { return min >= 60 ? Math.floor(min / 60) + " " + text.hours + " " + (min % 60) + " " + text.min : min + " " + text.min; }
+    function short(s) { s = String(s || ""); return s.length > 24 ? s.slice(0, 23) + "\u2026" : s; }
+    function draw(d) {
+      var M = MAPS, el = document.getElementById("tm-prev-map");
+      if (!M) { el.hidden = true; return; }
+      el.hidden = false;
+      if (!map) map = M.create(el);
+      layers.forEach(function (x) { if (x.setMap) x.setMap(null); else if (x.remove) x.remove(); });
+      layers = [];
+      var pts = [];
+      if (d.poly && d.poly.length > 1) { var line = M.routeLine(map); M.setLine(line, d.poly); layers.push(line); pts = pts.concat(d.poly); }
+      if (d.start) { layers.push(M.place(map, d.start, text[d.start_kind] || "", "start")); pts.push(d.start); }
+      (d.places || []).forEach(function (x) {
+        layers.push(M.place(map, [x.lat, x.lng], x.seq + ". " + short(x.name), x.last ? "dest" : "stop"));
+        pts.push([x.lat, x.lng]);
+      });
+      if (pts.length) M.fit(map, pts);
+    }
+    function show(d) {
+      rows.textContent = "";
+      d.rows.forEach(function (r) {
+        var row = document.createElement("div"), b = document.createElement("b"), s = document.createElement("span");
+        row.className = "tm-eta-row" + (r.found ? "" : " tm-prev-bad");
+        b.textContent = r.seq + ". " + r.name;
+        if (r.km !== null) s.textContent = "\uD83D\uDCCF " + r.km.toFixed(1) + " km \u00B7 \u23F1\uFE0F " + hm(r.min) + " \u00B7 +" + hm(r.after);
+        else s.textContent = "\u26A0\uFE0F " + text.notFound;
+        row.appendChild(b); row.appendChild(s); rows.appendChild(row);
+      });
+      if (d.km !== null) {
+        sum.textContent = "\uD83D\uDE9A " + text.total + ": " + hm(d.min) + " \u00B7 " + d.km.toFixed(1) + " km (" + text.wait.replace("{n}", d.wait) + ": " +
+          hm(d.rows.length ? d.rows[d.rows.length - 1].after : d.min) + ")";
+        sum.hidden = false;
+      } else sum.hidden = true;
+      say(!d.start ? text.noStart : (d.err ? text.err + " " + d.err : (!d.has_key ? text.noKey : "")));
+      draw(d);
+    }
+    function run() {
+      if (busy) return;
+      busy = true; btn.disabled = true; box.hidden = false; say(text.working); sum.hidden = true;
+      var data = new FormData(form);
+      fetch(box.getAttribute("data-url"), { method: "POST", body: data, credentials: "same-origin", headers: { "Accept": "application/json" } })
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          busy = false; btn.disabled = false;
+          if (!d.ok) { say(d.error || text.server); return; }
+          checked = true; show(d);
+          box.scrollIntoView({ behavior: "smooth", block: "start" });
+        })
+        .catch(function () { busy = false; btn.disabled = false; checked = true; say(text.server); });
+    }
+    btn.addEventListener("click", run);
+    form.addEventListener("submit", function (e) { if (!checked) { e.preventDefault(); run(); } });   // look first, then create
+    form.addEventListener("input", function (e) {
+      if (e.target.name === "NOTE" || !checked) return;
+      checked = false; say(text.changed);
+    });
+  }
+
   function start(M) {
+    MAPS = M;
     var a = document.getElementById("tm-map"), b = document.getElementById("tm-live-map");
     if (a) tripMap(M, a);
     if (b) liveMap(M, b);
@@ -248,5 +316,6 @@
     if (window.L) start(leaflet());
     else if (!document.querySelector('script[src*="maps.googleapis.com"]')) noMap();
   }
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
+  function boot() { preview(); init(); }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
 })();

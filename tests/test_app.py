@@ -8759,3 +8759,35 @@ class Update216(Update213):
             self.assertEqual(e["BY"], "google")
             eta.update(tms.trip(t["TRIP_ID"]), [16.44, 102.83])        # just made: kept
             self.assertEqual(op.call_count, 1)
+
+
+class Update217(Update213):
+    """Check the route before creating the trip."""
+    def test_preview(self):
+        from app.models import tms
+        from app.models.base import col
+        self.login("admin", "factory1")
+        self.post("/tms", {"PLATE": "ทด123456", "VEH_TYPE": "6W"}, "/tms")
+        page = self.client.get("/tms/new").get_data(as_text=True)
+        self.assertIn('id="tm-preview-btn"', page)
+        csrf = re.search(r'name="csrf_token" value="([^"]+)"', page).group(1)
+        form = {"csrf_token": csrf, "VEH_ID": "V001", "DRIVER_NAME": "x", "EXTRA_STOPS": "บ้านม่วงโป้\nโรงเรียนบ้านสะอาด\n16.6000,102.9500"}
+        r = self.client.post("/tms/new/preview", data=form).get_json()
+        self.assertTrue(r["ok"])
+        self.assertIsNone(r["start"])                                    # no mill point, no GPS yet
+        with self.app.app_context():
+            col(tms.VEH).update_one({"VEH_ID": "V001"}, {"$set": {"HOME_LAT": 16.44, "HOME_LNG": 102.83}})
+        with mock.patch.dict(os.environ, {"AOI_GOOGLE_ROUTES_KEY": "rk", "AOI_TMS_STOP_MIN": "10"}), \
+                mock.patch("app.models.eta.urllib.request.urlopen", return_value=self._resp([(10000, 900, 16.5, 102.9), (8000, 600, 16.55, 102.92), (6000, 480, 16.6, 102.95)])) as op:
+            r = self.client.post("/tms/new/preview", data=form).get_json()
+        body = json.loads(op.call_args[0][0].data)
+        self.assertEqual(body["intermediates"][0], {"address": "บ้านม่วงโป้ ขอนแก่น ประเทศไทย"})
+        self.assertEqual(body["destination"], {"location": {"latLng": {"latitude": 16.6, "longitude": 102.95}}})
+        self.assertEqual(r["km"], 24.0)
+        self.assertEqual(r["min"], 33)
+        self.assertEqual([x["after"] for x in r["rows"]], [15, 35, 53])            # + 10 min unloading at stops 1, 2
+        self.assertTrue(r["places"][2]["last"])
+        with self.app.app_context():
+            self.assertEqual(col(tms.TRIP).count_documents({}), 0)                  # nothing saved
+        r = self.client.post("/tms/new/preview", data=dict(form, EXTRA_STOPS="")).get_json()
+        self.assertFalse(r["ok"])

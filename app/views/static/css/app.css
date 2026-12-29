@@ -2214,3 +2214,6 @@ thead .hc-name { background: #173e80 !important; color: #fff !important; }
 .tm-gm-place { background: #fff; border-radius: 6px; padding: 2px 7px; white-space: nowrap; box-shadow: 0 1px 4px rgba(15, 23, 42, 0.3); }
 .leaflet-tooltip.tm-lf-place { background: #fff; border: 0; border-radius: 6px; padding: 2px 7px; font-weight: 700; color: #0f172a;
   box-shadow: 0 1px 4px rgba(15, 23, 42, 0.3); }
+/* update 217: route check before creating a trip */
+.tm-prev-bad { color: #b45309; }
+#tm-prev-map[hidden] { display: none; }

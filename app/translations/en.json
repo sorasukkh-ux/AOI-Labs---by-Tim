@@ -3472,5 +3472,16 @@
  "tmPlanLine": "straight-line estimate",
  "tmPlanNone": "No route yet: set AOI_GOOGLE_ROUTES_KEY in .env (or put coordinates / a Google Maps link in the stop address) and set the mill point on the truck page",
  "tmPlanErr": "Google could not make the route. Google's reason:",
- "tmPlanWait": "Waiting for Google's route (reload this page)"
+ "tmPlanWait": "Waiting for Google's route (reload this page)",
+ "tmPreview": "Check the route before creating",
+ "tmPreviewTitle": "Route of this trip (check before creating)",
+ "tmPrevNotFound": "Not found: add the district / province or paste a Google Maps link",
+ "tmPrevTotal": "Whole trip",
+ "tmPrevWait": "incl. {n} min unloading per stop",
+ "tmPrevNoKey": "No AOI_GOOGLE_ROUTES_KEY: only stops with coordinates / a Google Maps link are shown",
+ "tmPrevNoStart": "This truck has no mill point or GPS position yet: set the mill point on the truck page",
+ "tmPrevWorking": "Finding the route…",
+ "tmPrevChanged": "Stops changed: check the route again",
+ "tmPrevLegTo": "to here",
+ "tmPrevArriveAfter": "arrives after leaving"
 }
