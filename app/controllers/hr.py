@@ -90,7 +90,7 @@ def employee_view(emp_id):
         return redirect(url_for("hr.employee_view", emp_id=emp["EMP_ID"]))
     return render_template("hr/employee_form.html", emp=emp, values=emp, editable=can(EMP, "edit"),
                            docs=hr.docs(emp["EMP_ID"]), doc_types=hr.DOC_TYPES, doc_keys=hr.DOC_KEYS,
-                           line_qr=hr.line_ticket(emp["EMP_ID"]))
+                           line_qr=hr.line_ticket(emp["EMP_ID"]), can_delete=can(EMP, "delete"), usage=hr.employee_usage(emp["EMP_ID"]))
 
 
 @bp.route("/employees/<emp_id>/line-unlink", methods=["POST"])
@@ -414,3 +414,16 @@ def leave_calendar():
     next_m = date(first.year + (first.month == 12), first.month % 12 + 1, 1)
     return render_template("hr/leave_calendar.html", cal=cal, first=first, span=span, status_keys=hr.STATUS_KEYS,
                            prev=prev_m.strftime("%Y-%m"), next=next_m.strftime("%Y-%m"), this=today.strftime("%Y-%m"))
+
+
+@bp.route("/employees/<emp_id>/delete", methods=["POST"])
+@require(EMP, "delete")
+def employee_delete(emp_id):
+    """update 207: delete a worker entered by mistake; with records only when ticked; never one with payslips."""
+    try:
+        emp = hr.delete_employee(operating_branch(), emp_id, _user(), everything=request.form.get("EVERYTHING") == "1")
+    except ValidationError as error:
+        flash_error(error)
+        return redirect(url_for("hr.employee_view", emp_id=emp_id))
+    flash_ok("hrDeleted", name=emp.get("EMP_NAME") or emp_id, id=emp_id)
+    return redirect(url_for("hr.employee_list"))

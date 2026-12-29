@@ -1,0 +1,2 @@
+{# update 208: the map library - Google Maps with AOI_GOOGLE_MAPS_KEY in .env, else Leaflet + OpenStreetMap #}
+{% if not gmaps_key() %}<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">{% endif %}

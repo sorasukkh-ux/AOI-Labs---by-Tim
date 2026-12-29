@@ -57,6 +57,8 @@ def create_app(overrides=None):
     from .models import voice as _voice                 # update 172/173: read a note photo (on the NUC, else AI)
     app.jinja_env.globals["photo_ai"] = lambda: _voice.photo_ready()
     app.jinja_env.globals["photo_engine"] = lambda: _voice.photo_engine()
+    import os as _os
+    app.jinja_env.globals["gmaps_key"] = lambda: (_os.environ.get("AOI_GOOGLE_MAPS_KEY") or "").strip()   # update 208
     # update 178: the speech / photo models are loaded by the server only (run.py), not by seed or other scripts
     # (a model download in a script that ends gave "[Errno 9] Bad file descriptor" and the fallback to "medium")
 

@@ -340,7 +340,24 @@ are kept in `AOITS_SYSLOG` (14 days), the checks in `AOITS_HEALTH` (7 days).
 customer's LINE when "Also send to the customer's LINE" is ticked (shown for customers linked to LINE); "Send to LINE
 only" sends without printing. The same public https address is needed as for the queue QR (update 47).
 
-## Dashboard colour: navy (update 204), calendar first (205)
+## Google Maps on the TMS maps (update 208)
+
+`AOI_GOOGLE_MAPS_KEY=<Maps JavaScript API key>` in `.env` (restart): the trip, live and truck maps use Google Maps
+(roadmap / satellite, Thai labels); without the key they stay on Leaflet + OpenStreetMap. tms_map.js draws through a
+small adapter (leaflet() / google_()); Google calls AOIMapsReady; gm_authFailure shows "map not available".
+Map pages then send Google's recommended CSP (maps.googleapis.com, *.gstatic.com, 'unsafe-inline' styles,
+'unsafe-eval', blob: workers) - only on those pages. Restrict the key to HTTP referrers
+https://aoilabs-nuc15crli5.tail3a1c03.ts.net/* and https://192.168.0.139/* and to the Maps JavaScript API.
+
+## Delete a worker (update 207)
+
+Worker page > **ลบพนักงาน** (HR_EMP delete right: Administrator; give it to other roles in Role Authorization): a
+worker with no records is deleted with the photos; with attendance / advances / leave only after ticking "delete them
+too" (advance entries leave Account); never with a confirmed payslip (wage records must be kept - set to resigned).
+
+## Dashboard colour: navy (update 204), calendar first (205), cleaner overview (206)
+
+Update 206: the overview is a navy band with three numbers, then white cards: today (5 small counters in one row), why away (small donut + list with days and %, zero types faded), most leave. Two columns on a wide screen.
 
 Update 205: the calendar grid (month switch, legend) is at the top of the page, the navy overview below it.
 

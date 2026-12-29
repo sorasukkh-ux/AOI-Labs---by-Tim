@@ -982,3 +982,34 @@ def team_calendar(branch_id, first, days):
     return {"days": span, "weeks": weeks, "months": months, "rows": rows, "kpi": kpi, "donut": donut,
             "top": [r for r in top if r["leave_days"]],
             "by_type": {t: by_type.get(t, 0.0) for t in LEAVE_TYPES}, "today": today, "staff": len(emps)}
+
+
+# ---------- update 207: delete a worker ----------
+def employee_usage(emp_id):
+    """What the worker already has: days of attendance, payslips, advances, leave requests."""
+    return {"att": col(ATT).count_documents({"EMP_ID": emp_id}), "pay": col(PAY).count_documents({"EMP_ID": emp_id}),
+            "adv": col(ADV).count_documents({"EMP_ID": emp_id}), "leave": col(LEAVE_COL).count_documents({"EMP_ID": emp_id})}
+
+
+def delete_employee(branch_id, emp_id, ope_user, everything=False):
+    """A worker entered by mistake (or a test) is deleted with the photos. With records (attendance, payslips,
+    advances, leave) only when `everything` (they go too); a confirmed payslip is never deleted: the law asks to keep
+    wage records - set the worker to resigned instead."""
+    emp = employee(emp_id)
+    if not emp or emp["BRANCH_ID"] != branch_id:
+        raise ValidationError("hrErrEmp")
+    use = employee_usage(emp_id)
+    if use["pay"]:
+        raise ValidationError("hrErrDelPaid", n=use["pay"])
+    if any(use.values()) and not everything:
+        raise ValidationError("hrErrDelUsed", att=use["att"], adv=use["adv"], leave=use["leave"])
+    if everything:
+        from .account import Account
+        adv_ids = [a["ADV_ID"] for a in col(ADV).find({"EMP_ID": emp_id}, NO_ID)]
+        if adv_ids:
+            Account.remove_hr(branch_id, adv_ids, ope_user)
+        for name in (ATT, ADV, LEAVE_COL):
+            col(name).delete_many({"EMP_ID": emp_id})
+    col(DOC).delete_many({"EMP_ID": emp_id})
+    col(EMP).delete_one({"EMP_ID": emp_id})
+    return emp

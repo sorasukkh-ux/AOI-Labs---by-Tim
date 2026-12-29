@@ -20,9 +20,18 @@ def _user():
     return current_user()["USER_ID"]
 
 
+# update 208: Google's recommended policy for the Maps JavaScript API (map pages only)
+GMAPS_CSP = ("default-src 'self'; script-src 'self' https://maps.googleapis.com https://*.gstatic.com 'unsafe-eval' blob:; "
+             "img-src 'self' data: blob: https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.googleusercontent.com; "
+             "connect-src 'self' https://*.googleapis.com https://*.google.com https://*.gstatic.com data: blob:; "
+             "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; "
+             "frame-src https://*.google.com; worker-src blob:; frame-ancestors 'self'; form-action 'self'")
+
+
 def _map_page(html):
+    import os
     resp = make_response(html)
-    resp.headers["Content-Security-Policy"] = MAP_CSP
+    resp.headers["Content-Security-Policy"] = GMAPS_CSP if (os.environ.get("AOI_GOOGLE_MAPS_KEY") or "").strip() else MAP_CSP
     # update 196: OpenStreetMap refuses tiles without a Referer (403 "Access blocked"); the map pages send the
     # site address only (not the page path)
     resp.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"

@@ -8482,6 +8482,53 @@ class Update203(Base):
         self.assertEqual(page.count('class="c-pend'), 2)
         self.assertIn('class="c-S hc-today"', page)
         self.assertIn('class="hc-arc a-S"', page)
-        self.assertIn("50%", page)                          # 1 present of 2 recorded
+        self.assertIn("50<small>%</small>", page)           # 1 present of 2 recorded
         self.assertIn('id="lv-cal-link"', self.text("/hr/leave"))
         self.assertEqual(self.client.get("/hr/leave/calendar?month=2026-12&span=3").status_code, 200)
+
+
+class Update207(Base):
+    """Delete a worker: plain when unused; with records only when ticked; never with a confirmed payslip; rights."""
+
+    def test_delete(self):
+        import datetime as dt
+        self.login("admin", "factory1")
+        for n in ("ทดสอบ", "สมหมาย"):
+            self.post("/hr/employees/new", {"EMP_NAME": n, "START_DATE": "2026-12-01", "PROBATION_DAYS": "0", "DAY_RATE": "400"}, "/hr/employees/new")
+        self.assertIn('id="hr-del-btn"', self.text("/hr/employees/E0001"))
+        self.post("/hr/employees/E0001/delete", {}, "/hr/employees/E0001")
+        self.assertEqual([e["EMP_ID"] for e in self.db("AOIMS_EMPLOYEE")], ["E0002"])
+        self.assertEqual([d for d in self.db("AOIMS_EMPDOC") if d["EMP_ID"] == "E0001"], [])
+        with mock.patch("app.models.hr.today_local", return_value=dt.date(2026, 12, 20)):
+            self.post("/hr/attendance", {"date": "2026-12-02", "ST_E0002": "P"}, "/hr/attendance")
+        self.post("/hr/employees/E0002/delete", {}, "/hr/employees/E0002")             # has attendance: not without the tick
+        self.assertEqual(len(self.db("AOIMS_EMPLOYEE")), 1)
+        self.post("/hr/payroll?period=2026-12-1", {"action": "confirm", "period": "2026-12-1"}, "/hr/payroll")
+        self.assertIn("ลบไม่ได้", self.text("/hr/employees/E0002"))
+        self.post("/hr/employees/E0002/delete", {"EVERYTHING": "1"}, "/hr/employees/E0002")   # confirmed payslip: never
+        self.assertEqual(len(self.db("AOIMS_EMPLOYEE")), 1)
+        self.post("/hr/payroll?period=2026-12-1", {"action": "unconfirm", "period": "2026-12-1"}, "/hr/payroll")
+        self.post("/hr/employees/E0002/delete", {"EVERYTHING": "1"}, "/hr/employees/E0002")
+        self.assertEqual((self.db("AOIMS_EMPLOYEE"), self.db("AOITS_ATTEND")), ([], []))
+        self.logout()
+        self.login("prasert.m", "factory1")                                            # manager: no delete right
+        self.assertEqual(self.client.post("/hr/employees/E0009/delete", data={"csrf_token": self.token("/")}).status_code, 403)
+
+
+class Update208(Base):
+    """Google Maps with AOI_GOOGLE_MAPS_KEY (script + Google's CSP on map pages), OpenStreetMap without it."""
+
+    def test_switch(self):
+        self.login("admin", "factory1")
+        r = self.client.get("/tms/live")
+        self.assertIn("unpkg.com/leaflet", r.get_data(as_text=True))
+        self.assertIn("tile.openstreetmap.org", r.headers["Content-Security-Policy"])
+        with mock.patch.dict(os.environ, {"AOI_GOOGLE_MAPS_KEY": "AIzaTEST"}):
+            r = self.client.get("/tms/live")
+            page = r.get_data(as_text=True)
+            self.assertIn("maps.googleapis.com/maps/api/js?key=AIzaTEST&amp;callback=AOIMapsReady", page)
+            self.assertNotIn("unpkg.com/leaflet", page)
+            self.assertIn("https://maps.googleapis.com", r.headers["Content-Security-Policy"])
+            self.post("/tms", {"PLATE": "1กข", "VEH_TYPE": "6W"}, "/tms")
+            self.assertEqual(self.client.get("/tms/vehicle/V001").status_code, 200)
+        self.assertIn("AOIMapsReady", self.text("/static/js/tms_map.js"))

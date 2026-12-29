@@ -53,45 +53,49 @@
 </div>
 <p class="cap-note tight">{{ t('hcNote') }}</p>
 
-<section class="hc-hero mt14" id="hc-hero">
-  <div class="hc-hero-head">
-    <div class="hc-brand">AOI<br><small>HR</small></div>
-    <div><p class="hc-hero-date">{{ mons[first.month - 1] }} {{ first.year }}{% if span == 3 %} – {{ mons[cal.months[-1].month - 1] }} {{ cal.months[-1].year }}{% endif %}</p>
-      <p class="hc-hero-title">{{ t('hcHeroTitle') }}</p><p class="hc-hero-sub">{{ t('hcHeroSub') }}</p></div>
+<section class="hc2 mt14" id="hc-hero">
+  <div class="hc2-band">
+    <div class="hc2-head"><span class="hc2-brand">AOI · HR</span>
+      <span class="hc2-date">{{ mons[first.month - 1] }} {{ first.year }}{% if span == 3 %} – {{ mons[cal.months[-1].month - 1] }} {{ cal.months[-1].year }}{% endif %}</span></div>
+    <p class="hc2-title">{{ t('hcHeroTitle') }}</p>
+    <div class="hc2-big">
+      <div><b>{{ cal.staff }}</b><span>{{ t('hcStaff') }}</span></div>
+      <div><b>{% if cal.kpi.rate is not none %}{{ cal.kpi.rate|num(0) }}<small>%</small>{% else %}-{% endif %}</b><span>{{ t('hcRate') }}</span></div>
+      <div><b>{{ cal.kpi.leave_total|num(1) }}</b><span>{{ t('hcLeaveDaysAll') }}</span></div>
+    </div>
   </div>
-  <div class="hc-big">
-    <div><b>{{ cal.staff }}</b><span>{{ t('hcStaff') }}</span></div>
-    <div><b>{% if cal.kpi.rate is not none %}{{ cal.kpi.rate|num(0) }}%{% else %}-{% endif %}</b><span>{{ t('hcRate') }}</span></div>
-    <div><b>{{ cal.kpi.leave_total|num(1) }}</b><span>{{ t('hcLeaveDaysAll') }}</span></div>
+  <div class="hc2-card">
+    <p class="hc2-sec">{{ t('hcToday') }}</p>
+    <div class="hc2-today">
+      <div class="ok"><b>{{ cal.kpi.present }}</b><span>{{ t('hcPresent') }}</span></div>
+      <div class="lv"><b>{{ cal.kpi.leave }}</b><span>{{ t('hcOnLeaveShort') }}</span></div>
+      <div class="bad"><b>{{ cal.kpi.absent }}</b><span>{{ t('hrStA') }}</span></div>
+      <div class="mut"><b>{{ cal.kpi.none }}</b><span>{{ t('hcNotRecordedShort') }}</span></div>
+      <a class="pend" href="{{ url_for('hr.leave_page') }}#lv-pending"><b>{{ cal.kpi.pending }}</b><span>{{ t('lvPending') }}</span></a>
+    </div>
   </div>
-  <div class="hc-today-row">
-    <div class="hc-glass"><b class="hc-ok">{{ cal.kpi.present }}</b><span>{{ t('hcToday') }} · {{ t('hcPresent') }}</span></div>
-    <div class="hc-glass"><b class="hc-leave">{{ cal.kpi.leave }}</b><span>{{ t('hcOnLeave') }}</span></div>
-    <div class="hc-glass"><b class="hc-bad">{{ cal.kpi.absent }}</b><span>{{ t('hcAbsent') }}</span></div>
-    <div class="hc-glass"><b class="hc-muted">{{ cal.kpi.none }}</b><span>{{ t('hcNotRecorded') }}</span></div>
-    <a class="hc-glass" href="{{ url_for('hr.leave_page') }}#lv-pending"><b class="hc-pend">{{ cal.kpi.pending }}</b><span>{{ t('lvPending') }} &rarr;</span></a>
-  </div>
-  <div class="hc-split">
-    <div class="hc-donut-box">
-      <p class="hc-sec">{{ t('hcWhyAway') }}</p>
-      {% if cal.donut %}
-      <svg class="hc-donut" viewBox="0 0 100 100" role="img" aria-label="{{ t('hcWhyAway') }}">
-        <circle cx="50" cy="50" r="40" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="16"></circle>
-        {% for d in cal.donut %}<circle class="hc-arc a-{{ d.type }}" cx="50" cy="50" r="40" fill="none" stroke-width="16"
+  <div class="hc2-card">
+    <p class="hc2-sec">{{ t('hcWhyAway') }}</p>
+    {% if cal.donut %}
+    <div class="hc2-why">
+      <svg class="hc2-donut" viewBox="0 0 100 100" role="img" aria-label="{{ t('hcWhyAway') }}">
+        <circle cx="50" cy="50" r="40" fill="none" stroke="#eef2f7" stroke-width="14"></circle>
+        {% for d in cal.donut %}<circle class="hc-arc a-{{ d.type }}" cx="50" cy="50" r="40" fill="none" stroke-width="14"
           stroke-dasharray="{{ d.dash }} {{ d.gap }}" stroke-dashoffset="{{ d.offset }}" transform="rotate(-90 50 50)"><title>{{ t('lvType_' ~ d.type) }} {{ d.pct }}%</title></circle>{% endfor %}
-        <text x="50" y="48" text-anchor="middle" class="hc-donut-n">{{ cal.kpi.leave_total|num(1) }}</text>
-        <text x="50" y="60" text-anchor="middle" class="hc-donut-l">{{ t('hcDaysUnit') }}</text>
+        <text x="50" y="50" text-anchor="middle" class="hc2-dn">{{ cal.kpi.leave_total|num(1) }}</text>
+        <text x="50" y="62" text-anchor="middle" class="hc2-dl">{{ t('hcDaysUnit') }}</text>
       </svg>
-      {% else %}<p class="hc-empty">{{ t('hcNoLeave') }}</p>{% endif %}
+      <div class="hc2-list">
+        {% for k, v in cal.by_type.items() %}{% set d = cal.donut|selectattr('type', 'equalto', k)|first %}
+        <div class="hc2-row{% if not v %} zero{% endif %}"><i class="hc-sw c-{{ k }}"></i><span>{{ t('lvType_' ~ k) }}</span>
+          <b>{{ v|num(1) }}</b><em>{{ (d.pct if d else 0)|num(0) }}%</em></div>
+        {% endfor %}
+      </div>
     </div>
-    <div class="hc-tiles">
-      {% for k, v in cal.by_type.items() %}{% set d = cal.donut|selectattr('type', 'equalto', k)|first %}
-      <div class="hc-tile t-{{ k }}"><b>{{ (d.pct if d else 0)|num(0) }}%</b><span>{{ t('lvType_' ~ k) }}</span><small>{{ v|num(1) }} {{ t('hcDaysUnit') }}</small></div>
-      {% endfor %}
-    </div>
+    {% else %}<p class="hint">{{ t('hcNoLeave') }}</p>{% endif %}
   </div>
-  {% if cal.top %}<div class="hc-top"><p class="hc-sec">{{ t('hcMostLeave') }}</p>
-    {% for r in cal.top %}<a href="{{ url_for('hr.leave_page', emp=r.emp.EMP_ID) }}">{% if r.emp.FACE_DOC_ID %}<img src="{{ url_for('hr.doc_img', doc_id=r.emp.FACE_DOC_ID) }}" alt="" loading="lazy">{% endif %}<span>{{ r.emp.NICK_NAME or r.emp.EMP_NAME }}</span><b>{{ r.leave_days|num(1) }}</b></a>{% endfor %}</div>{% endif %}
+  {% if cal.top %}<div class="hc2-card"><p class="hc2-sec">{{ t('hcMostLeave') }}</p>
+    <div class="hc2-top">{% for r in cal.top %}<a href="{{ url_for('hr.leave_page', emp=r.emp.EMP_ID) }}">{% if r.emp.FACE_DOC_ID %}<img src="{{ url_for('hr.doc_img', doc_id=r.emp.FACE_DOC_ID) }}" alt="" loading="lazy">{% else %}<span class="hc-face hr-face-empty">&#128100;</span>{% endif %}<span>{{ r.emp.NICK_NAME or r.emp.EMP_NAME }}</span><b>{{ r.leave_days|num(1) }} {{ t('hcDaysUnit') }}</b></a>{% endfor %}</div></div>{% endif %}
 </section>
 
 

@@ -3436,5 +3436,17 @@
  "hcWhyAway": "Why they were away",
  "hcNoLeave": "No leave days in this range",
  "hcMostLeave": "Most leave (days)",
- "hcDaysUnit": "days"
+ "hcDaysUnit": "days",
+ "hcOnLeaveShort": "Leave",
+ "hcNotRecordedShort": "Not yet",
+ "hrDelTitle": "Delete worker",
+ "hrDelBtn": "Delete this worker",
+ "hrDelAsk": "Delete {name} ({id}) and all document photos? This cannot be undone.",
+ "hrDelNote": "For a worker entered by mistake or test data. A worker who left: set the status to “left” instead (history kept).",
+ "hrDelHas": "This worker has records: {att} attendance days · {adv} advances · {leave} leave requests",
+ "hrDelEverything": "Also delete this worker's attendance, advances and leave (advance entries in Account are removed)",
+ "hrDelPaidNote": "Cannot delete: {n} confirmed payslip(s). The law asks to keep wage records - set the status to “left” instead.",
+ "hrErrDelPaid": "Cannot delete: {n} confirmed payslip(s) - set the worker to left instead",
+ "hrErrDelUsed": "Has {att} attendance days, {adv} advances, {leave} leave: tick to delete them too",
+ "hrDeleted": "Worker {name} ({id}) deleted"
 }

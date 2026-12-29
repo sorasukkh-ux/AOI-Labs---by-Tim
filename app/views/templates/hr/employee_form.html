@@ -126,6 +126,19 @@
   </div>
 </div>
 {% endif %}
+{% if emp and can_delete %}
+{# update 207: delete a worker entered by mistake #}
+<details class="card mt14 hr-del" id="hr-del"><summary class="card-title">&#128465; {{ t('hrDelTitle') }}</summary>
+  {% if usage.pay %}<p class="notice warn">{{ t('hrDelPaidNote', n=usage.pay) }}</p>
+  {% else %}
+  <p class="cap-note tight">{{ t('hrDelNote') }}</p>
+  {% if usage.att or usage.adv or usage.leave %}<p class="notice warn">{{ t('hrDelHas', att=usage.att, adv=usage.adv, leave=usage.leave) }}</p>{% endif %}
+  <form method="post" action="{{ url_for('hr.employee_delete', emp_id=emp.EMP_ID) }}" class="mt6"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% if usage.att or usage.adv or usage.leave %}<label class="checkline field-row"><input type="checkbox" name="EVERYTHING" value="1" required><span>{{ t('hrDelEverything') }}</span></label>{% endif %}
+    <button class="action danger full" type="submit" id="hr-del-btn" data-confirm="{{ t('hrDelAsk', name=emp.EMP_NAME, id=emp.EMP_ID) }}">&#128465; {{ t('hrDelBtn') }}</button></form>
+  {% endif %}
+</details>
+{% endif %}
 </div>
 {% endblock %}
 {% block scripts %}<script src="{{ url_for('static', filename='js/hr_doc.js') }}" defer></script>{% endblock %}
