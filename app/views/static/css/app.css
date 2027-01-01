@@ -2248,3 +2248,24 @@ thead .hc-name { background: #173e80 !important; color: #fff !important; }
 .reg-sack input { font-size: 18px; text-align: center; }
 #reg-sack-total.on { color: #1d4ed8; font-weight: 700; }
 .ql-paddy { font-weight: 700; }
+/* update 225: weekly trading cycle */
+.cy-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-top: 14px; }
+.cy-kpi { background: #fff; border-radius: 12px; padding: 12px 14px; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08); display: flex; flex-direction: column; gap: 2px; }
+.cy-kpi span { font-size: 13px; color: #64748b; }
+.cy-kpi b { font-size: 20px; color: #0f172a; }
+.cy-kpi small { font-size: 12px; color: #64748b; }
+.cy-svg { width: 100%; height: auto; display: block; }
+.cy-bar.green { fill: #16a34a; } .cy-bar.amber { fill: #f59e0b; } .cy-bar.red { fill: #dc2626; } .cy-bar.grey { fill: #cbd5e1; }
+.cy-ax { font-size: 11px; fill: #64748b; } .cy-blue { fill: #1d4ed8; }
+.cy-key { display: inline-block; width: 12px; height: 10px; border-radius: 2px; vertical-align: middle; }
+.cy-key.green { background: #16a34a; } .cy-key.line { background: #ea580c; height: 3px; }
+.cy-weeks { display: flex; flex-direction: column; gap: 8px; }
+.cy-week > summary { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; cursor: pointer; list-style: none; font-weight: 600; }
+.cy-week > summary::-webkit-details-marker { display: none; }
+.cy-grid { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; margin-top: 10px; font-size: 14px; }
+.cy-grid b { text-align: right; }
+.cy-sub { padding-left: 14px; color: #64748b; font-weight: 400; font-size: 13px; }
+.cy-profit { color: #15803d; } .cy-profit.neg { color: #dc2626; }
+.cy-cap-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin: 8px 0; }
+.cy-cap-row { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid #e2e8f0; }
+.cy-cap-row span { flex: 1; } .cy-cap-row form { margin: 0; }

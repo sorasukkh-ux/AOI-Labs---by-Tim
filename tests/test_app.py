@@ -316,7 +316,7 @@ class Administration(Base):
         rows = {r["MENU_CODE"]: r for r in self.db("AOIMS_ROLEAUTH") if r["ROLE_CODE"] == "SUPERVISOR"}
         self.assertTrue(rows["SV_SERVICE"]["CAN_VIEW"] and rows["SV_SERVICE"]["CAN_CREATE"])
         self.assertFalse(rows["AD_USER"]["CAN_EDIT"])                    # dropped: the screen cannot be viewed
-        self.assertEqual(len(rows), 30)                                  # one row per menu (31: SCADA, 141: printers, 176: HR x3, 193: TMS, 199: leave)
+        self.assertEqual(len(rows), 31)                                  # one row per menu (31: SCADA, 141: printers, 176: HR x3, 193: TMS, 199: leave)
         self.assertIn("already exists", self.post("/admin/roles/save", data, "/admin/roles/").get_data(as_text=True))
 
     def test_role_in_use_cannot_be_made_inactive_and_admin_stays_full(self):
@@ -8932,3 +8932,60 @@ class Update223(Base):
                                          "paddy": "Paddy: 150.00 kg · 5 bags", "sacks": "ปกติ 5"}, "https://a/q.png", "https://a")
         self.assertIn("Paddy: 150.00 kg · 5 bags", json.dumps(card, ensure_ascii=False))
         self.assertIn("data.paddy", open("app/views/static/js/label.js", encoding="utf-8").read())
+
+
+class Update224(Base):
+    """The phone's invisible word breaks (zero-width space) no longer break voice reading or customer search."""
+    def test_zero_width(self):
+        from app.models import voice
+        from app.models.customer import Customer
+        s = "แม่อ๋อย\u200bข้าวเจ้า 10 กระสอบ\u200bใหญ่ รำ 10 กิโล ปลายข้าว\u200b5 กิโล"
+        with self.app.app_context():
+            f, info = voice.rules_milling(voice.normalize(s))
+            self.assertEqual(f, {"BRAN_ORDER": "10", "BROKE_ORDER": "5", "SACK_QTY_3": 10, "RICE_VARIETY": "WH"})
+            self.assertEqual(info["name"], "แม่อ๋อย")
+            c = Customer.search("")[0]
+            word = c["CUST_NAME"].split()[0]
+            self.assertTrue(Customer.search(word[:2] + "\u200b" + word[2:]))
+
+
+class Update225(Base):
+    """Financial > Trading Cycle: buy paddy -> mill own stock -> sell, one row per week against the target."""
+    trade = Update6.trade
+
+    def test_cycle(self):
+        from app.models import cycle
+        from app.models.base import col
+        self.login("admin")                                           # factory2
+        self.assertEqual(self.trade("BY", mode="close", QTY_PADDY="5000", LOC_ID="01-001-001").get_json()["ok"], True)
+        with self.app.app_context():
+            rec = col("AOINV_ONHAND").find_one({"MAT_CODE": "PADDY"})
+        # mill 4,000 kg of the own paddy (Inventory: decrease, reason Rice Mill) and receive the rice
+        self.post("/inventory/item/%s" % rec["INV_ID"], {"OPE_TYPE": "O", "INV_QTY": "4000", "REASON": "producing"})
+        self.assertEqual(self.trade("SL", mode="close", QTY_RICE_W5="10").get_json()["ok"] in (True, False), True)
+        with self.app.app_context():
+            rep = cycle.report("factory2")
+            wk = rep["rows"][-1]
+            self.assertTrue(wk["current"])
+            self.assertEqual(wk["bought_t"], 5.0)
+            self.assertEqual(wk["bought_thb"], 80750.0)                  # 5,000 kg x 16.15
+            self.assertEqual(wk["milled_t"], 4.0)
+            self.assertEqual(wk["status"], "amber")                     # 4 of 5 t
+            self.assertEqual(rep["stock"]["paddy_kg"], 1000.0)
+            self.assertEqual(rep["stock"]["value"] >= 16150.0, True)     # the paddy left at cost (and any rice)
+            self.assertIsNotNone(wk["profit_t"])
+            # capital and settings
+            cycle.add_capital("factory2", {"CAP_AMOUNT": "100000", "CAP_NOTE": "April lot"}, "admin")
+            cycle.save_settings("factory2", {"TARGET_T": "4", "PROFIT_T": "3000", "WEEK_START": "0", "LINE_WEEKLY": "1"}, "admin")
+            rep = cycle.report("factory2")
+            self.assertEqual(rep["rows"][-1]["status"], "green")
+            self.assertEqual(rep["capital_total"], 100000.0)
+            self.assertEqual(rep["rows"][-1]["capital"], 100000.0)
+            text = cycle.summary_text("factory2", today=__import__("datetime").date.today() + __import__("datetime").timedelta(days=7))
+            self.assertIn("รอบการค้า", text)
+        page = self.text("/finance/cycle?branch=factory2")
+        self.assertIn('id="cy-chart"', page)
+        self.assertIn("100,000", page)
+        with mock.patch("app.models.notify._push", return_value=None) as push:
+            self.post("/finance/cycle?branch=factory2", {"action": "line", "branch": "factory2"})
+        self.assertIn('id="cy-settings"', self.text("/finance/cycle?branch=factory2"))

@@ -21,6 +21,7 @@ MENU_ENDPOINTS = {
     "FN_ACCOUNT": "finance.account",
     "FN_MARKETING": "finance.marketing",
     "FN_INVEST": "finance.investment",
+    "FN_CYCLE": "finance.cycle_page",                     # update 225
     "AT_AI": "automation.ai_screen",
     "AT_HARDWARE": "automation.hardware",
     "AT_ELECTRIC": "automation.electricity",

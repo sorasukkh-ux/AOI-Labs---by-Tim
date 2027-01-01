@@ -340,6 +340,18 @@ are kept in `AOITS_SYSLOG` (14 days), the checks in `AOITS_HEALTH` (7 days).
 customer's LINE when "Also send to the customer's LINE" is ticked (shown for customers linked to LINE); "Send to LINE
 only" sends without printing. The same public https address is needed as for the queue QR (update 47).
 
+## Weekly trading cycle (update 225)
+
+- **Financial > Trading Cycle** (menu FN_CYCLE): one row per week (buy paddy → mill own stock → sell) against the targets (default 5 t paddy a week, 3,000 THB profit per tonne), with a chart, green / amber / red status, working capital now (own stock at cost + cash in the cycle), cycle time estimate and the profit of the year.
+- Everything comes from existing data: buying orders of paddy (day received), own-stock paddy leaving stock for milling (Inventory), closed selling orders (not the take-home bran / broken rice of milling customers), the milling cost per kg of the profit check, transport expenses (Account category Transport). Paddy cost = average buying price of the variety; rice / broken / bran / husk share the cost by selling value.
+- Own capital put in (April lot, pre-rain buffer, harvest buy) is entered on the page: capital, not income.
+- Last week's summary goes by LINE on the first day of the week at 08:00 to users who linked LINE and may see the page (switch in the settings; also a "send now" button).
+- DB 2.00: AOIMS_CYCLE, AOITS_CYCLECAP, AOITS_CYCLESENT.
+
+## Voice fix: invisible word breaks (update 224)
+
+- The phone's speech-to-text puts invisible breaks (zero-width space) between Thai words. They made "10 กระสอบใหญ่" read as normal sacks, "ปลายข้าว 5 กิโล" read as 5 kg of paddy, and "แม่อ๋อย" not find the customer. They are now treated as spaces (voice, photo and customer search).
+
 ## Paddy kg and bags on the queue label (update 223)
 
 - The milling queue label (screen preview, 80 mm print, LINE card) shows **Paddy: 470.00 kg · 16 bags** and the sizes (เล็ก 4 · ปกติ 10 · ใหญ่ 2). The bags are kept with the milling order (REGIST_SACKS, update 221).

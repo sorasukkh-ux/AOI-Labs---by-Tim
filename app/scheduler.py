@@ -66,6 +66,7 @@ def start(app):
     global _started
     start_health(app)
     start_birthday(app)
+    start_cycle(app)
     try:                                                # update 141: print jobs left queued by a restart
         from .models import printing
         printing.resume(app)
@@ -128,3 +129,30 @@ def start(app):
             time.sleep(15 * 60)
 
     threading.Thread(target=loop, name="aoi-market", daemon=True).start()
+
+
+_cycle_started = False
+
+
+def start_cycle(app):
+    """Update 225: the trading-cycle summary of last week to LINE, on the first day of the week from 08:00."""
+    global _cycle_started
+    if _cycle_started or app.config.get("TESTING"):
+        return
+    _cycle_started = True
+
+    def loop():
+        from .models import cycle
+        from .models.base import col
+        time.sleep(90)
+        while True:
+            try:
+                with app.app_context():
+                    for b in col("AOIMS_SYSPARAM").find({}, {"_id": 0, "BRANCH_ID": 1}):
+                        if b.get("BRANCH_ID") and cycle.weekly_due(b["BRANCH_ID"]):
+                            app.logger.info("Trading cycle summary %s: %s LINE", b["BRANCH_ID"], cycle.send_weekly(b["BRANCH_ID"]))
+            except Exception:                                   # never let the thread die
+                app.logger.exception("Trading cycle scheduler error")
+            time.sleep(15 * 60)
+
+    threading.Thread(target=loop, name="aoi-cycle", daemon=True).start()

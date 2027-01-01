@@ -11,6 +11,7 @@ Nothing is saved here: the page fills the fields and the operator checks them an
 import json
 import os
 import re
+import unicodedata
 import urllib.error
 import urllib.request
 
@@ -71,9 +72,16 @@ def _number_run(m):
     return " " + _words_value(run) + " " + trail
 
 
+ZERO_WIDTH = re.compile("[\u200b\u200c\u200d\u2060\ufeff\u00ad]")
+
+
 def normalize(text):
     """Thai digits and number words to digits, spoken sums to + - * /, and tidy spaces."""
-    text = (text or "").translate(THAI_DIGITS).replace(",", "")
+    # update 224: the phone's speech-to-text puts invisible word breaks (zero-width space) between Thai words, so
+    # "กระสอบ​ใหญ่" / "ปลายข้าว​5" / "แม่อ๋อย​" did not match; they become normal spaces
+    text = unicodedata.normalize("NFC", text or "")
+    text = ZERO_WIDTH.sub(" ", text).replace("\u00a0", " ").replace("\u3000", " ")
+    text = text.translate(THAI_DIGITS).replace(",", "")
     keep = {}
     for i, word in enumerate(KEEP_WORDS):                # words that only look like numbers (สามารถ, พันธุ์, ร้อยเอ็ด …)
         if word in text:
@@ -159,7 +167,7 @@ def _name(text):
 
 
 def _squash(text):
-    return re.sub(r"\s+", "", (text or "")).lower()
+    return re.sub(r"\s+", "", ZERO_WIDTH.sub("", unicodedata.normalize("NFC", text or ""))).lower()
 
 
 def match_customers(name, mobile, limit=5):

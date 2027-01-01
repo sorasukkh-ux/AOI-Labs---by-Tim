@@ -19,7 +19,8 @@ class Customer:
     @classmethod
     def search(cls, query="", limit=50):
         """Matches code, name or mobile number. A small master, so the filter runs in Python."""
-        query = (query or "").strip().lower()
+        import re as _re                                # update 224: invisible word breaks from the phone keyboard / dictation
+        query = _re.sub("[\u200b\u200c\u200d\u2060\ufeff\u00ad]", "", query or "").replace("\u00a0", " ").strip().lower()
         digits = "".join(ch for ch in query if ch.isdigit())
         out = []
         for c in col(cls.COL).find({"CUST_STATUS": {"$ne": DELETED}}, NO_ID).sort([("CUST_NAME", 1)]):

@@ -76,6 +76,7 @@ MENUS = [  # MENU_CODE, MENU_NAME, MENU_GROUP, MENU_SUBGROUP, MENU_SEQ
     ("FN_PRICING", "Pricing Maintenance", "FN", "", 1), ("FN_MARGIN", "Margin Maintenance", "FN", "", 2),
     ("FN_ACCOUNT", "Account", "FN", "", 3), ("FN_MARKETING", "Marketing", "FN", "", 4),
     ("FN_INVEST", "Investment & Break-even", "FN", "", 5),
+    ("FN_CYCLE", "Trading Cycle", "FN", "", 6),                     # update 225
     ("AD_MILLPROD", "Milling Production", "AD", "MILL", 1), ("AD_MILLTIME", "Milling Maintenance", "AD", "MILL", 2),
     ("AD_MILLANALYSIS", "Milling Analysis", "AT", "", 2),       # update 58: part of the AI feature (was Administration)
     ("AD_USER", "User Maintenance", "AD", "USER", 3), ("AD_ROLE", "Role Authorization", "AD", "USER", 4),
@@ -96,14 +97,14 @@ ROLES = [("ADMIN", "Administrator", "Full access to every screen"),
 ROLE_AUTH = {
     "MANAGER": {"SV_SERVICE": "vced", "SV_PRICE": "v", "SV_MILLSTATUS": "veda", "SV_BSSTATUS": "vea",
                 "AD_MILLANALYSIS": "v", "AD_LINEMSG": "ve", "AD_PRINTER": "ve", "IV_LIST": "vced", "IV_HISTORY": "v", "IV_DASHBOARD": "v", "FN_PRICING": "vea",
-                "FN_MARGIN": "ve", "FN_ACCOUNT": "v", "FN_MARKETING": "ve", "FN_INVEST": "vce", "AD_CUSTOMER": "vced", "AD_MILLTIME": "ve",
+                "FN_MARGIN": "ve", "FN_ACCOUNT": "v", "FN_MARKETING": "ve", "FN_INVEST": "vce", "FN_CYCLE": "vce", "AD_CUSTOMER": "vced", "AD_MILLTIME": "ve",
                 "AD_MILLPROD": "ve", "AD_USER": "v", "AT_AI": "vc", "AT_HARDWARE": "vcea", "AT_ELECTRIC": "vcea",
                 "AT_MACHINE": "v", "AT_SCADA": "v", "HR_EMP": "vce", "HR_ATTEND": "vce", "HR_PAY": "vcead", "SV_TMS": "vced", "HR_LEAVE": "vcead"},
     "OPERATOR": {"SV_SERVICE": "vce", "SV_PRICE": "v", "SV_MILLSTATUS": "ve", "SV_BSSTATUS": "ve",
                  "IV_LIST": "vce", "IV_HISTORY": "v", "AD_CUSTOMER": "vce", "AT_HARDWARE": "ve", "AT_ELECTRIC": "vc",
                  "AT_MACHINE": "v", "AT_SCADA": "v", "SV_TMS": "vce"},
     "ACCOUNT": {"SV_PRICE": "v", "SV_BSSTATUS": "ve", "AD_MILLANALYSIS": "v", "IV_DASHBOARD": "v", "FN_PRICING": "v",
-                "FN_MARGIN": "v", "FN_ACCOUNT": "vced", "FN_MARKETING": "v", "FN_INVEST": "vced", "AT_AI": "v", "AT_ELECTRIC": "va",
+                "FN_MARGIN": "v", "FN_ACCOUNT": "vced", "FN_MARKETING": "v", "FN_INVEST": "vced", "FN_CYCLE": "vce", "AT_AI": "v", "AT_ELECTRIC": "va",
                 "AT_MACHINE": "v", "HR_EMP": "v", "HR_ATTEND": "v", "HR_PAY": "vce", "HR_LEAVE": "v"},
 }
 USERS = [  # USER_ID, USER_NAME, ROLE_CODE, BRANCH_ID, MOBILE_NO, USER_STATUS

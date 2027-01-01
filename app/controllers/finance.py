@@ -540,3 +540,62 @@ def leaflet_print():
 @bp.route("/competitor")
 def competitor():
     return redirect(url_for("automation.ai_competitor", **request.args))
+
+
+# ---------- update 225: weekly trading cycle (buy -> mill -> sell) ----------
+CYCLE = "FN_CYCLE"
+
+
+def _cycle_chart(rows, target, profit_target):
+    """Bars: paddy milled per week (t) against the target; dots: profit per tonne against its target."""
+    w, h, left, bottom, top = 640, 220, 44, 30, 14
+    n = max(len(rows), 8)                                   # at least 8 slots: one week is not one huge bar
+    top_t = max([r["milled_t"] for r in rows] + [target * 1.25, 0.1])
+    pts = [r["profit_t"] for r in rows if r["profit_t"] is not None]
+    top_p = max(pts + [profit_target * 1.25, 1])
+    low_p = min(pts + [0])
+    step = (w - left - 10) / n
+    y = lambda v: top + (h - top - bottom) * (1 - v / top_t)
+    yp = lambda v: top + (h - top - bottom) * (1 - (v - low_p) / ((top_p - low_p) or 1))
+    bars, dots = [], []
+    for i, r in enumerate(rows):
+        x = left + i * step + step * 0.18
+        bars.append({"x": round(x, 1), "y": round(y(r["milled_t"]), 1), "w": round(step * 0.64, 1),
+                     "h": round(max(y(0) - y(r["milled_t"]), 0), 1), "cls": r["status"], "label": r["from"].strftime("%d/%m"),
+                     "lx": round(x + step * 0.32, 1), "t": r["milled_t"]})
+        if r["profit_t"] is not None:
+            dots.append({"x": round(x + step * 0.32, 1), "y": round(yp(r["profit_t"]), 1)})
+    return {"w": w, "h": h, "bars": bars, "dots": dots, "line": " ".join("%s,%s" % (d["x"], d["y"]) for d in dots),
+            "target_y": round(y(target), 1), "ptarget_y": round(yp(profit_target), 1), "left": left, "base": round(y(0), 1),
+            "top_t": round(top_t, 1)}
+
+
+@bp.route("/cycle", methods=["GET", "POST"])
+@require(CYCLE)
+def cycle_page():
+    from ..models import cycle
+    branch = _branch_or_403()
+    if request.method == "POST":
+        action = request.form.get("action")
+        if not can(CYCLE, "create" if action == "capital" else "edit"):
+            abort(403)
+        try:
+            if action == "settings":
+                cycle.save_settings(branch, request.form, _user_id())
+                flash_ok("cyMsgSaved")
+            elif action == "capital":
+                cycle.add_capital(branch, request.form, _user_id())
+                flash_ok("cyMsgCapital")
+            elif action == "capital_delete":
+                cycle.delete_capital(branch, request.form.get("CAP_ID"))
+                flash_ok("cyMsgCapitalDeleted")
+            elif action == "line":
+                flash_ok("cyMsgLine", n=cycle.send_weekly(branch))
+        except ValidationError as error:
+            flash_error(error)
+        return redirect(url_for("finance.cycle_page", branch=branch))
+    rep = cycle.report(branch)
+    cfg = rep["settings"]
+    return render_template("finance/cycle.html", branch=branch, branches=maintainable_branches(), rep=rep, cfg=cfg,
+                           chart=_cycle_chart(rep["rows"], cfg["TARGET_T"], cfg["PROFIT_T"]),
+                           can_edit=can(CYCLE, "edit"), can_add=can(CYCLE, "create"), kinds=("rice", "broken", "bran", "husk", "paddy"))

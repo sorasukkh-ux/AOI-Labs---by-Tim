@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_head, branch_picker %}
+{% macro money(v, p=0) %}{{ ("{:,.%df}" % p).format(v) if v is not none else '-' }}{% endmacro %}
+{% set mark = {'green': '&#128994;', 'amber': '&#128993;', 'red': '&#128308;', 'grey': '&#9898;'} %}
+{% block content %}
+<div id="tab-cycle">
+{{ page_head(t('tabCycle'), url_for('home.index', g='FN')) }}
+<div class="card branch-pick-card">
+  {{ branch_picker('finance.cycle_page', branch, branches, 'cy-branch-select') }}
+</div>
+
+{# ----- the numbers of now ----- #}
+<div class="cy-kpis" id="cy-kpis">
+  {% set last = rep.rows[-2] if rep.rows|length > 1 else (rep.rows[-1] if rep.rows else none) %}
+  <div class="cy-kpi"><span>{{ t('cyWorkingCapital') }}</span><b>{{ money(rep.working_capital) }}</b><small>{{ t('cyStock') }} {{ money(rep.stock.value) }} + {{ t('cyCash') }} {{ money(rep.cash) }}</small></div>
+  <div class="cy-kpi"><span>{{ t('cyThisWeek') if last and last.current else t('cyLastWeek') }}</span><b>{% if last %}{{ mark[last.status]|safe }} {{ money(last.milled_t, 2) }} / {{ money(cfg.TARGET_T, 1) }} t{% else %}-{% endif %}</b><small>{{ t('cyPaddyMilled') }}</small></div>
+  <div class="cy-kpi"><span>{{ t('cyProfitT') }}</span><b>{% if last and last.profit_t is not none %}{{ mark[last.profit_status]|safe }} {{ money(last.profit_t) }}{% else %}-{% endif %}</b><small>{{ t('cyTarget') }} {{ money(cfg.PROFIT_T) }} {{ t('cyThbT') }}</small></div>
+  <div class="cy-kpi"><span>{{ t('cyCycleDays') }}</span><b>{% if rep.cycle_days is not none %}{{ money(rep.cycle_days, 1) }} {{ t('cyDays') }}{% else %}-{% endif %}</b><small>{{ t('cyCycleNote') }}</small></div>
+  <div class="cy-kpi"><span>{{ t('cyYear') }}</span><b>{{ money(rep.year_profit) }}</b><small>{{ money(rep.year_t, 1) }} t {{ t('cyPaddyMilled') }}</small></div>
+  <div class="cy-kpi"><span>{{ t('cyCapitalIn') }}</span><b>{{ money(rep.capital_total) }}</b><small>{{ t('cyCapitalNote') }}</small></div>
+</div>
+
+{# ----- chart: paddy milled per week vs target, profit per tonne ----- #}
+<div class="card mt14" id="cy-chart">
+  <p class="card-title">&#128202; {{ t('cyChartTitle') }}</p>
+  <svg viewBox="0 0 {{ chart.w }} {{ chart.h }}" class="cy-svg" role="img" aria-label="{{ t('cyChartTitle') }}">
+    <line x1="{{ chart.left }}" y1="{{ chart.base }}" x2="{{ chart.w - 6 }}" y2="{{ chart.base }}" stroke="#cbd5e1" stroke-width="1"/>
+    {% for b in chart.bars %}
+    <rect x="{{ b.x }}" y="{{ b.y }}" width="{{ b.w }}" height="{{ b.h }}" rx="3" class="cy-bar {{ b.cls }}"><title>{{ b.label }}: {{ b.t }} t</title></rect>
+    <text x="{{ b.lx }}" y="{{ chart.h - 12 }}" text-anchor="middle" class="cy-ax">{{ b.label }}</text>
+    {% endfor %}
+    <line x1="{{ chart.left }}" y1="{{ chart.target_y }}" x2="{{ chart.w - 6 }}" y2="{{ chart.target_y }}" stroke="#1d4ed8" stroke-width="1.5" stroke-dasharray="6 4"/>
+    <text x="{{ chart.left - 4 }}" y="{{ chart.target_y + 4 }}" text-anchor="end" class="cy-ax cy-blue">{{ money(cfg.TARGET_T, 0) }} t</text>
+    <text x="{{ chart.left - 4 }}" y="{{ chart.base + 4 }}" text-anchor="end" class="cy-ax">0</text>
+    {% if chart.dots %}
+    <line x1="{{ chart.left }}" y1="{{ chart.ptarget_y }}" x2="{{ chart.w - 6 }}" y2="{{ chart.ptarget_y }}" stroke="#ea580c" stroke-width="1" stroke-dasharray="2 4"/>
+    <polyline points="{{ chart.line }}" fill="none" stroke="#ea580c" stroke-width="2"/>
+    {% for d in chart.dots %}<circle cx="{{ d.x }}" cy="{{ d.y }}" r="3.5" fill="#ea580c"/>{% endfor %}
+    {% endif %}
+  </svg>
+  <p class="cap-note tight"><span class="cy-key green"></span> {{ t('cyKeyBars', t=money(cfg.TARGET_T, 1)) }} · <span class="cy-key line"></span> {{ t('cyKeyLine', p=money(cfg.PROFIT_T)) }}</p>
+</div>
+
+{# ----- weeks ----- #}
+<p class="card-title sub mt14">&#128197; {{ t('cyWeeks') }}</p>
+<div class="cy-weeks" id="cy-weeks">
+{% for r in rep.rows|reverse %}
+  <details class="card cy-week"{% if loop.index <= 2 %} open{% endif %}>
+    <summary>
+      <span class="cy-wk-date">{{ mark[r.status]|safe }} {{ r.from.strftime('%d/%m') }} – {{ r.to.strftime('%d/%m/%Y') }}{% if r.current %} <small class="badge pending">{{ t('cyThisWeek') }}</small>{% endif %}</span>
+      <span class="cy-wk-main">{{ money(r.milled_t, 2) }} t · {{ money(r.profit) }} THB</span>
+    </summary>
+    <div class="cy-grid">
+      <span>1. {{ t('cyBought') }}</span><b>{{ money(r.bought_t, 2) }} t · {{ money(r.bought_thb) }} THB</b>
+      <span>2. {{ t('cyPaddyMilled') }}</span><b>{{ money(r.milled_t, 2) }} / {{ money(cfg.TARGET_T, 1) }} t</b>
+      <span>3. {{ t('cySold') }}</span><b>{{ money(r.sold_t, 2) }} t · {{ money(r.revenue) }} THB</b>
+      {% for k in kinds %}{% if r.sold[k].t %}<span class="cy-sub">{{ t('sku' ~ k|capitalize) }}</span><b class="cy-sub">{{ money(r.sold[k].t, 2) }} t · {{ money(r.sold[k].thb) }}</b>{% endif %}{% endfor %}
+      <span>{{ t('cyCogs') }}</span><b>− {{ money(r.cogs) }}</b>
+      <span>{{ t('cyMillCost') }}</span><b>− {{ money(r.mill_cost) }}</b>
+      <span>{{ t('cyTransport') }}</span><b>− {{ money(r.transport) }}</b>
+      <span>4. <b>{{ t('cyProfit') }}</b></span><b class="cy-profit{% if r.profit < 0 %} neg{% endif %}">{{ money(r.profit) }} THB</b>
+      <span>5. {{ t('cyProfitT') }}</span><b>{% if r.profit_t is not none %}{{ mark[r.profit_status]|safe }} {{ money(r.profit_t) }} / {{ money(cfg.PROFIT_T) }}{% else %}-{% endif %}</b>
+      {% if r.capital %}<span>6. {{ t('cyCapitalIn') }}</span><b>{{ money(r.capital) }} THB</b>{% endif %}
+    </div>
+  </details>
+{% else %}
+  <p class="hint">{{ t('cyEmpty') }}</p>
+{% endfor %}
+</div>
+<p class="cap-note">{{ t('cyHowNote') }}</p>
+
+{# ----- own capital put into the cycle ----- #}
+<div class="card mt14" id="cy-capital">
+  <p class="card-title">&#128176; {{ t('cyCapitalTitle') }}</p>
+  <p class="cap-note tight">{{ t('cyCapitalHelp') }}</p>
+  {% if can_add %}
+  <form method="post" class="cy-cap-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="capital"><input type="hidden" name="branch" value="{{ branch }}">
+    <input type="date" name="CAP_DATE" aria-label="{{ t('colDate') }}">
+    <input type="text" name="CAP_AMOUNT" inputmode="decimal" data-calc placeholder="{{ t('cyAmountPh') }}" aria-label="{{ t('cyAmountPh') }}" required>
+    <input type="text" name="CAP_NOTE" maxlength="100" placeholder="{{ t('cyNotePh') }}" aria-label="{{ t('cyNotePh') }}">
+    <button class="action primary" type="submit">{{ t('cyAddCapital') }}</button>
+  </form>{% endif %}
+  {% for c in rep.capital|reverse %}
+  <div class="cy-cap-row"><span>{{ c.CAP_DATE }}{% if c.CAP_NOTE %} · {{ c.CAP_NOTE }}{% endif %}</span><b>{{ money(c.CAP_AMOUNT) }}</b>
+    {% if can_edit %}<form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="capital_delete"><input type="hidden" name="branch" value="{{ branch }}"><input type="hidden" name="CAP_ID" value="{{ c.CAP_ID }}">
+      <button class="action small" type="submit" data-confirm="{{ t('cyDeleteAsk') }}" aria-label="{{ t('cyDeleteAsk') }}">&#10005;</button></form>{% endif %}</div>
+  {% endfor %}
+</div>
+
+{# ----- settings ----- #}
+<details class="card mt14" id="cy-settings"><summary class="card-title">&#9881;&#65039; {{ t('cySettings') }}</summary>
+  <form method="post" class="mt6"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="settings"><input type="hidden" name="branch" value="{{ branch }}">
+    <fieldset class="plain"{% if not can_edit %} disabled{% endif %}>
+    <div class="two-col field-row">
+      <div><label class="field-label" for="cy-target">{{ t('cyTargetT') }}</label><input type="number" id="cy-target" name="TARGET_T" min="0.1" step="0.1" value="{{ cfg.TARGET_T }}"></div>
+      <div><label class="field-label" for="cy-profit">{{ t('cyProfitTarget') }}</label><input type="number" id="cy-profit" name="PROFIT_T" min="0" step="100" value="{{ cfg.PROFIT_T|int }}"></div>
+    </div>
+    <div class="two-col field-row">
+      <div><label class="field-label" for="cy-wstart">{{ t('cyWeekStart') }}</label><select id="cy-wstart" name="WEEK_START">
+        {% for d in range(7) %}<option value="{{ d }}"{% if cfg.WEEK_START == d %} selected{% endif %}>{{ t('cyDay' ~ d) }}</option>{% endfor %}</select></div>
+      <div><label class="field-label" for="cy-start">{{ t('cyStartDate') }}</label><input type="date" id="cy-start" name="START_DATE" value="{{ cfg.START_DATE or '' }}"></div>
+    </div>
+    <label class="checkline field-row"><input type="checkbox" name="LINE_WEEKLY" value="1"{% if cfg.LINE_WEEKLY %} checked{% endif %}><span>{{ t('cyLineWeekly') }}</span></label>
+    <button class="action primary" type="submit">{{ t('btnSave') }}</button>
+    </fieldset>
+  </form>
+  {% if can_edit %}<form method="post" class="mt6"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="line"><input type="hidden" name="branch" value="{{ branch }}">
+    <button class="action" type="submit" id="cy-line-now">&#128172; {{ t('cyLineNow') }}</button></form>{% endif %}
+</details>
+</div>
+{% endblock %}
