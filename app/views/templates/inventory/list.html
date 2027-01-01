@@ -15,6 +15,45 @@
   <input type="search" name="q" value="{{ q }}" placeholder="{{ t('invSearchPh') }}" aria-label="{{ t('invSearchPh') }}">
   <button class="action" type="submit">{{ t('btnSearch') }}</button>
 </form>
+<div class="inv-view-switch" role="tablist">
+  <a class="action small{% if view == 'loc' %} active{% endif %}" id="inv-view-loc" href="{{ url_for('inventory.item_list', q=q or None) }}">&#128205; {{ t('invByLoc') }}</a>
+  <a class="action small{% if view == 'item' %} active{% endif %}" id="inv-view-item" href="{{ url_for('inventory.item_list', q=q or None, view='item') }}">&#128230; {{ t('invByItem') }}</a>
+</div>
+{% if view == 'loc' %}
+<div class="inv-loc-list" id="inv-loc-list">
+  {% for g in by_loc %}
+  <details class="inv-loc" data-loc="{{ g.loc }}">
+    <summary>
+      <span class="inv-loc-id">&#128205; {{ g.loc }}</span>
+      <span class="inv-loc-sum">{{ g.summary }}</span>
+      <span class="inv-loc-total">{{ g.total|num }}{% if g.unit %} {{ g.unit }}{% endif %} <small>· {{ g.lines|length }} {{ t('invLots') }}</small></span>
+    </summary>
+    <div class="inv-table-wrap">
+    <table class="tv-table inv-loc-detail">
+      <thead><tr><th>{{ t('colSku') }}</th><th>{{ t('colLot') }}</th><th class="num">{{ t('colOnHand') }}</th><th>{{ t('colUnit') }}</th><th>{{ t('colStatus') }}</th></tr></thead>
+      <tbody>
+      {% for x in g.lines %}{% set item = x.item %}
+        <tr class="inv-row" data-inv="{{ x.rec.INV_ID }}">
+          <td><a class="inv-link" href="{{ url_for('inventory.item_edit', inv_id=x.rec.INV_ID) }}">{{ item.name }}</a>
+            {% if item.locations|length > 1 %}<small class="inv-sub">{{ t('invAlsoAt') }}: {{ item.loc_text }}</small>{% endif %}
+            {% if item.kept_for %}<small class="inv-kept">{{ t('invKeptFor') }}: {{ item.kept_for }}</small>{% endif %}
+            {% if x.rec.REGIST_DATE %}<small class="inv-sub">{{ t('invInSince') }} {{ fmt_datetime(x.rec.REGIST_DATE) }}</small>{% endif %}</td>
+          <td>{{ item.SUB_1 or '-' }}</td>
+          <td class="num">{{ x.qty|num }}</td>
+          <td>{{ item.UOM_CODE|lower }}</td>
+          <td><span class="badge {{ status_badge[item.INV_STATUS] }}">{{ t(inv_status_keys[item.INV_STATUS]) }}</span></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% if can_edit %}<a class="action small mt6" href="{{ url_for('inventory.transfer') }}">{{ t('btnTransfer') }}</a>{% endif %}
+  </details>
+  {% else %}
+  <p class="hint">{{ t('invEmpty') }}</p>
+  {% endfor %}
+</div>
+{% else %}
 <div class="inv-table-wrap">
 <table class="tv-table" id="inv-list-table">
   <thead><tr><th>{{ t('colSku') }}</th><th>{{ t('colLot') }}</th><th class="num">{{ t('colOnHand') }}</th><th>{{ t('colUnit') }}</th><th>{{ t('colStatus') }}</th></tr></thead>
@@ -35,5 +74,6 @@
   </tbody>
 </table>
 </div>
+{% endif %}
 </div>
 {% endblock %}

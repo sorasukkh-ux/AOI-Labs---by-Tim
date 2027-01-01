@@ -358,7 +358,8 @@ def send_grade(g, order, customer, browser_origin=None):
         head.append((t_in("th", "colProduct"), mat_name(g["MAT_CODE"], "th")))
     head.append((t_in("th", "grReportNo"), g["GRADE_ID"] + (" · " + g["SAMPLE_NO"] if g.get("SAMPLE_NO") else "")))
     doc["NOTIFY_FLEX"] = line_flex.grade_report(t_in("th", "grReportTitle"), head, grade.report_rows(g, "th"),
-                                                t_in("th", "grReportNote"), public_base(browser_origin), strong=t_in("th", "grHead"))
+                                                t_in("th", "grReportNote"), public_base(browser_origin), strong=t_in("th", "grHead"),
+                                                photo=grade_photo_flex(g, browser_origin), photo_label=t_in("th", "grPhotoLine"))
     col(COL).insert_one(dict(doc))
     return send(doc)
 
@@ -370,6 +371,37 @@ def coupon_token(coupon_id):
     from flask import current_app
     key = (current_app.config.get("SECRET_KEY") or "aoi").encode("utf-8")
     return hmac.new(key, ("cpn:" + coupon_id).encode("utf-8"), hashlib.sha256).hexdigest()[:24]
+
+
+def grade_token(grade_id):
+    """update 220: the secret part of the scan picture's address sent in LINE."""
+    import hashlib
+    import hmac
+    from flask import current_app
+    key = (current_app.config.get("SECRET_KEY") or "aoi").encode("utf-8")
+    return hmac.new(key, ("grade:" + grade_id).encode("utf-8"), hashlib.sha256).hexdigest()[:24]
+
+
+def grade_photo_flex(g, browser_origin=None):
+    """(url, "w:h") of the result's scan for the LINE card, or None (no photo / no public address)."""
+    import io
+    from flask import url_for
+    from . import grade
+    base = public_base(browser_origin)
+    if not base or not g.get("PHOTO_FLG"):
+        return None
+    pic = grade.photo(g["GRADE_ID"], g["BRANCH_ID"])
+    if not pic:
+        return None
+    try:
+        from PIL import Image
+        w, h = Image.open(io.BytesIO(pic[0])).size
+    except Exception:                                      # noqa: BLE001
+        w, h = 4, 3
+    # LINE allows ratios from 1:3 to 3:1
+    ratio = max(1 / 3.0, min(3.0, w / float(h or 1)))
+    return (base + url_for("line_api.grade_photo", grade_id=g["GRADE_ID"], t=grade_token(g["GRADE_ID"])),
+            "%d:%d" % (round(ratio * 1000), 1000))
 
 
 def coupon_image_url(coupon_id, browser_origin=None):

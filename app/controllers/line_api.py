@@ -88,6 +88,24 @@ def coupon_qr(coupon_id):
     return resp
 
 
+@bp.route("/grade/<grade_id>.img")
+def grade_photo(grade_id):
+    """update 220: the scan picture of a rice quality result for the customer's LINE (secret token in the address)."""
+    import secrets
+    from ..models import notify
+    from ..models import grade
+    from ..models.base import col, NO_ID
+    g = col(grade.COL).find_one({"GRADE_ID": (grade_id or "").upper()}, NO_ID)
+    if not g or not secrets.compare_digest(request.args.get("t", ""), notify.grade_token(g["GRADE_ID"])):
+        abort(404)
+    pic = grade.photo(g["GRADE_ID"], g["BRANCH_ID"])
+    if not pic:
+        abort(404)
+    resp = Response(pic[0], mimetype=pic[1])
+    resp.headers["Cache-Control"] = "public, max-age=86400"
+    return resp
+
+
 # ---------- update 108: member registration from the leaflet (the link comes in the LINE reply) ----------
 @bp.route("/register/<tk>", methods=["GET", "POST"])
 def register(tk):

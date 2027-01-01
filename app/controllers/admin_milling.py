@@ -160,7 +160,8 @@ def maintenance():
                            tv_path=tv_path, bb_path=bb_path, combo_path=combo_path, bb=tv.bb_settings(branch), music_files=music_files, music_urls=music_urls, music_themes=bb_music.THEMES,
                            music_max_mb=bb_music.MAX_BYTES // (1024 * 1024), fmt_dt=lambda d: to_local(d).strftime("%d/%m/%Y %H:%M") if d else "", bb_prices={c: (Price.get(branch, c) or {}) for c in tv.PRICE_SKUS}, line=line_link.status(), line_events=line_link.recent(8),
                            webhook_path=url_for("line_api.webhook"),
-                           values=values or saved, editable=can("AD_MILLTIME", "edit"), preview=_queue_preview(saved))
+                           values=values or saved, editable=can("AD_MILLTIME", "edit"), preview=_queue_preview(saved),
+                           sacks=Branch.sacks(branch), sack_rows=Branch.SACK_ROWS)
 
 
 def _queue_preview(branch):

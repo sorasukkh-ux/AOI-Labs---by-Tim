@@ -82,6 +82,16 @@
       <input type="number" min="0" max="100" step="0.01" id="mt-proc-cost" name="SYSP_PROCCOSTKG" value="{{ values.get('SYSP_PROCCOSTKG', 0)|plain }}">
       <p class="cap-note">{{ t('millingCostNote') }}</p>
     </div>
+    <p class="card-title section" id="mt-sacks">&#128717;&#65039; {{ t('sackTitle') }}</p>
+    <input type="hidden" name="SACK_FORM" value="1">
+    {% for i in range(1, sack_rows + 1) %}{% set s = sacks[i - 1] if sacks|length >= i else {} %}
+    <div class="two-col field-row">
+      <div><label class="field-label" for="mt-sack-name-{{ i }}">{{ t('sackName') }} {{ i }}</label>
+        <input type="text" id="mt-sack-name-{{ i }}" name="SACK_NAME_{{ i }}" maxlength="40" value="{{ values.get('SACK_NAME_%d' % i, s.get('NAME', '')) }}" placeholder="{{ t('sackNamePh') }}"></div>
+      <div><label class="field-label" for="mt-sack-kg-{{ i }}">{{ t('sackKg') }}</label>
+        <input type="number" min="0" max="200" step="0.01" id="mt-sack-kg-{{ i }}" name="SACK_KG_{{ i }}" value="{{ values.get('SACK_KG_%d' % i, s.get('KG', ''))|plain }}" placeholder="30"></div>
+    </div>{% endfor %}
+    <p class="cap-note after-row">{{ t('sackNote') }}</p>
     </fieldset>
     {% if editable %}<button class="action primary" type="submit" id="mt-save-btn">{{ t('btnSave') }}</button>{% endif %}
   </form>

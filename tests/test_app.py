@@ -7569,7 +7569,8 @@ class Update176(Base):
             r2 = hr.compute("factory1", "2026-12-2")
         self.assertEqual(r2["rows"][0]["SSO"], 645)                        # 20% of 15 x 400 = 1200, capped at 875 - 230
         # undo the first half is refused once the second is confirmed
-        self.post("/hr/payroll?period=2026-12-2", {"action": "confirm", "period": "2026-12-2"}, "/hr/payroll")
+        with mock.patch("app.models.hr.today_local", return_value=__import__("datetime").date(2026, 12, 20)):
+            self.post("/hr/payroll?period=2026-12-2", {"action": "confirm", "period": "2026-12-2"}, "/hr/payroll")
         self.assertEqual([x for x in self.db("AOITS_PAYROLL") if x["PERIOD"] == "2026-12-2"], [])      # update 184: not ended yet
         with mock.patch("app.models.hr.today_local", return_value=__import__("datetime").date(2027, 1, 1)):
             self.post("/hr/payroll?period=2026-12-2", {"action": "confirm", "period": "2026-12-2"}, "/hr/payroll")
@@ -7872,7 +7873,8 @@ class Update184(Base):
             img, label = printing.render("empcard", "E0001")
         self.assertEqual(label, "E0001")
         self.assertGreater(img.size[1], 400)
-        with mock.patch("app.models.hr.today_local", return_value=__import__("datetime").date(2026, 12, 20)):
+        with mock.patch("app.models.hr.today_local", return_value=__import__("datetime").date(2026, 12, 20)), \
+                mock.patch("app.controllers.hr.today_local", return_value=__import__("datetime").date(2026, 12, 20)):
             self.post("/hr/attendance", {"date": "2026-12-17", "ST_E0001": "P"}, "/hr/attendance")
             self.assertIn("hrNotEndedNote" if False else "ยังไม่จบ", self.text("/hr/payroll?period=2026-12-2"))
             self.post("/hr/payroll?period=2026-12-2", {"action": "confirm", "period": "2026-12-2"}, "/hr/payroll")
@@ -7911,7 +7913,8 @@ class Update186(Base):
         self.login("admin", "factory1")
         self.post("/hr/employees/new", {"EMP_NAME": "ทดสอบ คำหวาน", "START_DATE": "2026-12-01", "PROBATION_DAYS": "90", "DAY_RATE": "400"},
                   "/hr/employees/new")
-        with mock.patch("app.models.hr.today_local", return_value=__import__("datetime").date(2026, 12, 20)):
+        with mock.patch("app.models.hr.today_local", return_value=__import__("datetime").date(2026, 12, 20)), \
+                mock.patch("app.controllers.hr.today_local", return_value=__import__("datetime").date(2026, 12, 20)):
             self.post("/hr/attendance", {"date": "2026-12-17", "ST_E0001": "P"}, "/hr/attendance")
         with mock.patch("app.models.printing.default_for", return_value={"PRINTER_ID": "P1"}):
             self.assertIn('data-ref="E0001|2026-12-2"', self.text("/hr/payroll?period=2026-12-2"))
@@ -7987,7 +7990,8 @@ class Update190(Base):
         self.login("admin", "factory1")
         self.post("/hr/employees/new", {"EMP_NAME": "ทดสอบ คำหวาน", "START_DATE": "2026-12-01", "PROBATION_DAYS": "90", "DAY_RATE": "400"},
                   "/hr/employees/new")
-        with mock.patch("app.models.hr.today_local", return_value=__import__("datetime").date(2026, 12, 20)):
+        with mock.patch("app.models.hr.today_local", return_value=__import__("datetime").date(2026, 12, 20)), \
+                mock.patch("app.controllers.hr.today_local", return_value=__import__("datetime").date(2026, 12, 20)):
             self.post("/hr/attendance", {"date": "2026-12-17", "ST_E0001": "P"}, "/hr/attendance")
         page = self.text("/hr/payroll?period=2026-12-2")
         self.assertIn("/hr/payslip/draft/E0001?period=2026-12-2", page)
@@ -8829,3 +8833,72 @@ class Update218(Update213):
             self.assertEqual([s["ADDRESS"] for s in t["STOPS"]], ["C อ.เมือง", "B อ.เมือง", "A อ.เมือง"])
             self.assertEqual([s["SEQ"] for s in t["STOPS"]], [1, 2, 3])
             self.assertNotIn("IDX", t["STOPS"][0])
+
+
+class Update219(Base):
+    """Inventory list grouped by storage location, each row opening to its lots."""
+    def test_by_location(self):
+        from app.controllers.inventory import _by_location
+        a = {"name": "รำข้าว", "SUB_1": "LOT1", "INV_STATUS": "A", "UOM_CODE": "KG", "locations": [{"LOC_ID": "00-001-001", "INV_QTY": 100.0, "INV_ID": "I1"}]}
+        b = {"name": "ข้าวสาร", "SUB_1": "LOT1", "INV_STATUS": "A", "UOM_CODE": "KG",
+             "locations": [{"LOC_ID": "00-001-001", "INV_QTY": 55.56, "INV_ID": "I2"}, {"LOC_ID": "00-001-002", "INV_QTY": 10.0, "INV_ID": "I3"}]}
+        rows = _by_location([a, b])
+        self.assertEqual([r["loc"] for r in rows], ["00-001-001", "00-001-002"])
+        self.assertEqual(rows[0]["total"], 155.56)
+        self.assertEqual(rows[0]["unit"], "kg")
+        self.assertEqual(rows[0]["summary"], "ข้าวสาร 55.56 · รำข้าว 100.00")
+
+    def test_page(self):
+        self.login("admin", "factory1")
+        page = self.client.get("/inventory/").get_data(as_text=True)
+        self.assertIn('id="inv-loc-list"', page)
+        page = self.client.get("/inventory/?view=item").get_data(as_text=True)
+        self.assertIn('id="inv-list-table"', page)
+
+
+class Update220(Base):
+    """The scan picture in the LINE rice quality card."""
+    def test_photo_in_card(self):
+        import base64, io
+        from PIL import Image
+        from app.models import grade, notify, line_flex
+        from app.models.base import col
+        buf = io.BytesIO(); Image.new("RGB", (800, 600), "white").save(buf, "JPEG")
+        with self.app.app_context(), self.app.test_request_context():
+            col(grade.COL).insert_one({"GRADE_ID": "GR000099", "BRANCH_ID": "factory1", "PHOTO_FLG": True})
+            col(grade.PHOTO).insert_one({"GRADE_ID": "GR000099", "MIME": "image/jpeg", "DATA": base64.b64encode(buf.getvalue()).decode()})
+            g = col(grade.COL).find_one({"GRADE_ID": "GR000099"})
+            self.assertIsNone(notify.grade_photo_flex(g, None))                        # no public https address
+            url, ratio = notify.grade_photo_flex(g, "https://aoi.example.ts.net")
+            self.assertTrue(url.startswith("https://aoi.example.ts.net/line/grade/GR000099.img?t="))
+            self.assertEqual(ratio, "1333:1000")
+            card = line_flex.grade_report("T", [], [("a", "1")], "n", None, photo=(url, ratio), photo_label="scan")
+            imgs = [c for c in card["body"]["contents"] if c.get("type") == "image"]
+            self.assertEqual(imgs[0]["url"], url)
+            token = notify.grade_token("GR000099")
+        r = self.client.get("/line/grade/GR000099.img?t=" + token)
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.mimetype, "image/jpeg")
+        self.assertEqual(self.client.get("/line/grade/GR000099.img?t=wrong").status_code, 404)
+
+
+class Update221(Base):
+    """Count paddy sacks on Milling Registration; sack sizes on Milling Maintenance."""
+    def test_sacks(self):
+        from app.models.branch import Branch
+        from app.models.milling_order import MillingOrder
+        self.login("admin", "factory1")
+        page = self.client.get("/service/milling/new").get_data(as_text=True)
+        self.assertIn('name="SACK_QTY_1"', page)
+        self.assertIn("กระสอบใหญ่", page)
+        self.assertIn('data-sack-kg="35.0"', page)
+        page = self.client.get("/admin/milling/maintenance?branch=factory1").get_data(as_text=True)
+        self.assertIn('name="SACK_KG_3"', page)
+        with self.app.app_context():
+            form = {"SACK_FORM": "1", "SACK_NAME_1": "เล็ก", "SACK_KG_1": "25", "SACK_NAME_2": "", "SACK_KG_2": "", "SACK_NAME_3": "จัมโบ้", "SACK_KG_3": "50"}
+            self.assertEqual(Branch._parse_sacks(form), [{"NAME": "เล็ก", "KG": 25.0}, {"NAME": "จัมโบ้", "KG": 50.0}])
+            with self.assertRaises(Exception):
+                Branch._parse_sacks({"SACK_NAME_1": "x", "SACK_KG_1": "0"})
+            self.assertEqual(MillingOrder.sack_counts("factory1", {"SACK_QTY_1": "4", "SACK_QTY_3": "2"}),
+                             [{"NAME": "กระสอบเล็ก", "KG": 25.0, "QTY": 4}, {"NAME": "กระสอบใหญ่", "KG": 35.0, "QTY": 2}])
+            self.assertIsNone(MillingOrder.sack_counts("factory1", {}))

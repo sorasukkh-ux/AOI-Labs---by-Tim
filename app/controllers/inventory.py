@@ -130,7 +130,29 @@ def item_list():
     if q:
         items = [i for i in items if q in " ".join(str(v) for v in (i["name"], i["MAT_CODE"], i.get("SUB_1") or "", i["loc_text"],
                                                                      i.get("kept_for") or "")).lower()]
-    return render_template("inventory/list.html", items=items, q=request.args.get("q", ""), **_common())
+    view = "item" if request.args.get("view") == "item" else "loc"
+    return render_template("inventory/list.html", items=items, q=request.args.get("q", ""), view=view,
+                           by_loc=_by_location(items), **_common())
+
+
+def _by_location(items):
+    """update 219: one row per storage location with what lies there; the row opens to the lots of that location."""
+    out = {}
+    for item in items:
+        for r in item["locations"]:
+            g = out.setdefault(r["LOC_ID"] or "-", {"loc": r["LOC_ID"] or "-", "total": 0.0, "lines": [], "units": set()})
+            g["total"] = round(g["total"] + (r.get("INV_QTY") or 0), 3)
+            g["units"].add((item.get("UOM_CODE") or "").lower())
+            g["lines"].append({"item": item, "qty": r.get("INV_QTY") or 0, "rec": r})
+    rows = []
+    for loc in sorted(out):
+        g = out[loc]
+        g["unit"] = next(iter(g["units"])) if len(g["units"]) == 1 else ""
+        g["lines"].sort(key=lambda x: (x["item"]["name"], x["item"].get("SUB_1") or ""))
+        g["summary"] = " · ".join("%s %s" % (x["item"]["name"], "{:,.2f}".format(x["qty"])) for x in g["lines"])
+        g["statuses"] = sorted({x["item"]["INV_STATUS"] for x in g["lines"]})
+        rows.append(g)
+    return rows
 
 
 @bp.route("/new", methods=["GET", "POST"])

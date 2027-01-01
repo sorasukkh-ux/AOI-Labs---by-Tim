@@ -60,6 +60,7 @@
   {% else %}
   <div class="od-row"><span class="od-label">{{ t('lblVariety') }}</span><span class="od-value">{{ t(var_keys[ov]) }}</span></div>
   <div class="od-row"><span class="od-label">{{ t('lblPaddyInput') }}</span><span class="od-value">{{ order.REGIST_PADDY|num }}</span></div>
+  {% if order.REGIST_SACKS %}<div class="od-row"><span class="od-label">{{ t('sackRegistered') }}</span><span class="od-value">{% for s in order.REGIST_SACKS %}{{ s.NAME }} {{ s.QTY }}{% if not loop.last %} · {% endif %}{% endfor %}</span></div>{% endif %}
   {% endif %}
   <div class="od-row"><span class="od-label">{{ t('lblRiceOut') }}</span><span class="od-value">{{ order.EXPCT_RICE|num }}</span></div>
   <div class="od-row"><span class="od-label">{{ t('lblBranOut') }}</span><span class="od-value">{{ order.EXPCT_BRAN|num }}</span></div>

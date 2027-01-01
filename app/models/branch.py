@@ -33,6 +33,33 @@ class Branch:
         """SYSP_QUEUEPERIOD 'HH:MM, HH:MM' -> sorted list."""
         return sorted(p.strip() for p in (branch.get("SYSP_QUEUEPERIOD") or "").split(",") if p.strip())
 
+    # update 221: paddy sack sizes for counting bags on Milling Registration (Milling Maintenance)
+    SACK_DEFAULTS = [{"NAME": "กระสอบเล็ก", "KG": 25.0}, {"NAME": "กระสอบปกติ", "KG": 30.0}, {"NAME": "กระสอบใหญ่", "KG": 35.0}]
+    SACK_ROWS = 5
+
+    @classmethod
+    def sacks(cls, branch_id):
+        b = cls.get(branch_id) or {}
+        rows = b.get("SYSP_SACKS")
+        return [dict(r) for r in rows] if rows is not None else [dict(r) for r in cls.SACK_DEFAULTS]
+
+    @classmethod
+    def _parse_sacks(cls, form):
+        rows = []
+        for i in range(1, cls.SACK_ROWS + 1):
+            name = (form.get("SACK_NAME_%d" % i) or "").strip()[:40]
+            kg_text = (form.get("SACK_KG_%d" % i) or "").strip()
+            if not name and not kg_text:
+                continue
+            try:
+                kg = to_number(kg_text)
+            except ValueError:
+                raise ValidationError("errSackKg")
+            if not name or kg is None or kg <= 0 or kg > 200:
+                raise ValidationError("errSackKg")
+            rows.append({"NAME": name, "KG": round_half_up(kg, 2)})
+        return rows
+
     @classmethod
     def save_milling_settings(cls, branch_id, form, ope_user):
         """Milling Maintenance screen. `form` holds the raw text of each field."""
@@ -93,6 +120,8 @@ class Branch:
             # update 44: the sequence of the milling order list (status, variety or priority first)
             "SYSP_QUEUEBASE": form.get("SYSP_QUEUEBASE") if form.get("SYSP_QUEUEBASE") in QUEUE_BASES else DEFAULT_QUEUE_BASE,
         }
+        if "SACK_FORM" in form:                             # update 221: the sack sizes (only when the form has them)
+            values["SYSP_SACKS"] = cls._parse_sacks(form)
         values.update(audit_update(ope_user))
         col(cls.COL).update_one({"BRANCH_ID": branch_id}, {"$set": values})
         return cls.get(branch_id)

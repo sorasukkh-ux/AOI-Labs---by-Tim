@@ -340,6 +340,19 @@ are kept in `AOITS_SYSLOG` (14 days), the checks in `AOITS_HEALTH` (7 days).
 customer's LINE when "Also send to the customer's LINE" is ticked (shown for customers linked to LINE); "Send to LINE
 only" sends without printing. The same public https address is needed as for the queue QR (update 47).
 
+## Count paddy sacks on Milling Registration (update 221)
+
+- Milling Registration has **🛍️ นับกระสอบ**: type how many sacks of each size; AOI fills the paddy kg (e.g. 4 × 25 + 10 × 30 + 2 × 35 = 470 kg). The kg can still be typed. The counts are kept with the order and shown in its details.
+- Sack names and weights (up to 5 sizes, default กระสอบเล็ก 25 / กระสอบปกติ 30 / กระสอบใหญ่ 35 kg) are set per branch on **Milling Maintenance**. DB 1.99: SYSP_SACKS, REGIST_SACKS.
+
+## Scan picture in the LINE rice quality card (update 220)
+
+- The rice quality result sent by LINE now carries the grader's scan picture under the results (tap it to open it full size), like the printed slip. LINE fetches the picture from AOI's public address through a secret link.
+
+## Inventory list by location (update 219)
+
+- รายการคลังสินค้า now shows one row per storage location (📍 location · what lies there · total · number of lots). Tap a row to open its lots (product, lot, quantity, status, kept for, date in, also stored at). **📦 ตามสินค้า** switches back to the list by product. Search works in both.
+
 ## Stop order: manual and shortest (update 218)
 
 - In the route check of a new trip each stop has **▲ ▼** (move) and **✕** (remove); the map, distances and times are worked out again at once and the trip is created in that order.

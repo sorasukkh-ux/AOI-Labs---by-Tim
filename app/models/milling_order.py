@@ -204,6 +204,20 @@ class MillingOrder:
                 "variety": variety, "prices": prices}
 
     @classmethod
+    def sack_counts(cls, branch_id, form):
+        """update 221: the bags counted on registration [{NAME, KG, QTY}] (only sizes with a count), or None."""
+        from .branch import Branch
+        out = []
+        for i, s in enumerate(Branch.sacks(branch_id), 1):
+            try:
+                qty = int(float((form.get("SACK_QTY_%d" % i) or "0").strip() or 0))
+            except ValueError:
+                qty = 0
+            if 0 < qty <= 10000:
+                out.append({"NAME": s["NAME"], "KG": s["KG"], "QTY": qty})
+        return out or None
+
+    @classmethod
     def create(cls, branch_id, form, ope_user, can_override=False):
         data = cls.parse(branch_id, form, can_override)
         quote = cls.quote(branch_id, data["paddy"], data["take_bran"], data["take_broken"],
@@ -232,6 +246,7 @@ class MillingOrder:
             "DELIVERY_ADDRESS": data["address"], "DELIVERY_DISTANCE": data["distance"],
             "REMARK": data["remark"], "REF_QR_PRINT": None, "REF_BUYING_ORDER": None, "REF_INV_LOC": None,
             "SCAN_DATE": None, "ACT_PADDY": None, "ACT_RICE": None,
+            "REGIST_SACKS": cls.sack_counts(branch_id, form),
         }
         order.update(cls.price_fields(data["prices"], ope_user))
         order.update(audit_new(ope_user))

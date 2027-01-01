@@ -136,7 +136,7 @@ def new_order():
     customer = Customer.find(request.values.get("CUST_CODE") or request.args.get("cust"))
     return render_template(
         "service/milling_new.html", customer=customer, values=request.form, priorities=PRIORITIES,
-        priority_keys=PRIORITY_KEYS, ratios=MillYield.all_ratios(branch), editable=can(REGISTER, "create"),
+        priority_keys=PRIORITY_KEYS, ratios=MillYield.all_ratios(branch), editable=can(REGISTER, "create"), sacks=Branch.sacks(branch),
         can_add_customer=can("AD_CUSTOMER", "create"), service=request.args.get("svc") if request.args.get("svc") in ("buy", "sell") else "milling",
         trade_rows=_trade_rows(branch), bs_editable=can(REGISTER, "create"), bs_price=can(REGISTER, "approve"), inv_status_keys=INV_STATUS_KEYS,
         mill_prices={v: MillingOrder.branch_prices(branch, v) for v in MILL_VARIETIES} if can(REGISTER, "approve") else None,

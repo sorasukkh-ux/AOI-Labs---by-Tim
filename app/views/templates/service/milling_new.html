@@ -60,6 +60,19 @@
         {% for v in varieties %}<option value="{{ v }}" data-priority="{{ default_priority[v] }}"{% if values.get('RICE_VARIETY', 'WH') == v %} selected{% endif %}>{{ t(var_keys[v]) }}</option>{% endfor %}
       </select>
     </div>
+    {% if sacks %}
+    <div class="field-row reg-sacks" id="reg-sacks">
+      <p class="field-label">&#128717;&#65039; {{ t('sackCount') }}</p>
+      <div class="reg-sack-grid">
+      {% for s in sacks %}
+        <label class="reg-sack"><span>{{ s.NAME }} <small>({{ s.KG|num(0) if s.KG == s.KG|int else s.KG }} kg)</small></span>
+          <input type="number" inputmode="numeric" min="0" max="10000" step="1" name="SACK_QTY_{{ loop.index }}" data-sack-kg="{{ s.KG }}"
+                 value="{{ values.get('SACK_QTY_%d' % loop.index, '') }}" placeholder="0" aria-label="{{ s.NAME }}"></label>
+      {% endfor %}
+      </div>
+      <p class="cap-note tight" id="reg-sack-total" data-text="{{ t('sackTotal') }}">{{ t('sackHint') }}</p>
+    </div>
+    {% endif %}
     <div class="two-col field-row">
       <div><label class="field-label" for="paddy-in">{{ t('lblPaddyInput') }}</label><input type="text" data-calc data-calc-bad="{{ t('calcBad') }}" autocomplete="off" value="{{ values.get('REGIST_PADDY', '0') }}" min="0" step="0.01" id="paddy-in" name="REGIST_PADDY"></div>
       <div><label class="field-label" for="reg-rice-out">{{ t('lblRiceOut') }}</label><input type="text" id="reg-rice-out" value="0.00" disabled></div>

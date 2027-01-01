@@ -116,7 +116,7 @@ def receipt(title, orders_no, customer, date, lines, total, base=None, labels=No
                 row(lb.get("total", "รวม"), "%s THB" % total, "md", "bold")]}}
 
 
-def grade_report(title, head_rows, result_rows, note, base=None, strong=None):
+def grade_report(title, head_rows, result_rows, note, base=None, strong=None, photo=None, photo_label=None):
     """Update 127: the rice quality result as a Flex bubble in the look of the receipt. `head_rows` / `result_rows`:
     [(label, value)] as texts (the first result row is shown bold)."""
     cfg = current_app.config
@@ -137,7 +137,11 @@ def grade_report(title, head_rows, result_rows, note, base=None, strong=None):
                 {"type": "separator", "color": LINE_GREY},
                 {"type": "box", "layout": "vertical", "spacing": "sm", "contents": [
                     row(a, b, "md" if a == strong else "sm", "bold" if a == strong else "regular") for a, b in result_rows] or [_text("-")]},
-                {"type": "separator", "color": LINE_GREY},
+                {"type": "separator", "color": LINE_GREY}] + ([   # update 220: the scan picture (tap to open it full size)
+                _text(photo_label or "", "xs", "bold"),
+                {"type": "image", "url": photo[0], "size": "full", "aspectRatio": photo[1], "aspectMode": "fit",
+                 "action": {"type": "uri", "label": "scan", "uri": photo[0]}},
+                {"type": "separator", "color": LINE_GREY}] if photo else []) + [
                 _text(note, "xxs", color=MUTED)]}}
 
 

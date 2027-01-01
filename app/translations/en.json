@@ -3492,5 +3492,21 @@
  "tmOptSame": "The current order is already the best",
  "tmOptNo": "No suggestion (needs AOI_GOOGLE_ROUTES_KEY and the mill point)",
  "tmOptUndo": "Back to the old order",
- "tmManualNote": "Order the stops yourself: ▲ ▼ to move a stop, ✕ to remove it; the map and times are worked out again (the suggestion counts the drive back to the mill)"
+ "tmManualNote": "Order the stops yourself: ▲ ▼ to move a stop, ✕ to remove it; the map and times are worked out again (the suggestion counts the drive back to the mill)",
+ "invByLoc": "By location",
+ "invByItem": "By product",
+ "invLots": "lots",
+ "invAlsoAt": "stored at",
+ "invInSince": "in since",
+ "grPhotoLine": "📷 ภาพสแกนตัวอย่าง (แตะเพื่อดูภาพใหญ่)",
+ "sackTitle": "Paddy sack sizes (count bags on Milling Registration)",
+ "sackName": "Sack name",
+ "sackNamePh": "e.g. normal sack",
+ "sackKg": "Weight per sack (kg)",
+ "sackNote": "On Milling Registration type how many sacks of each size; AOI fills the paddy kg (it can still be typed). Leave a whole row empty to remove that size.",
+ "sackCount": "Count sacks (AOI works out the kg)",
+ "sackTotal": "{n} sacks = {kg} kg",
+ "sackHint": "Type the number of sacks, or type the kg in the paddy field below",
+ "errSackKg": "Sack sizes: give both a name and a weight (more than 0, at most 200 kg)",
+ "sackRegistered": "Sacks counted"
 }

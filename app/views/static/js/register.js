@@ -28,6 +28,28 @@
       byId("reg-" + k + "-out").value = (Math.round(kg * (r[k] || 0) * 100) / 100).toFixed(2);
     });
   }
+  // ----- update 221: count the paddy sacks; their kg go into the paddy field (which can still be typed) -----
+  (function () {
+    var box = byId("reg-sacks");
+    if (!box) return;
+    var inputs = box.querySelectorAll("input[data-sack-kg]"), total = byId("reg-sack-total"), hint = total.textContent;
+    function sum() {
+      var n = 0, kg = 0;
+      Array.prototype.forEach.call(inputs, function (i) {
+        var q = Math.max(0, Math.floor(Number(i.value) || 0));
+        n += q; kg += q * Number(i.getAttribute("data-sack-kg"));
+      });
+      kg = Math.round(kg * 100) / 100;
+      if (n > 0) {
+        total.textContent = total.getAttribute("data-text").replace("{n}", n).replace("{kg}", kg.toLocaleString("en-US", { maximumFractionDigits: 2 }));
+        total.classList.add("on");
+        paddy.value = String(kg);
+        paddy.dispatchEvent(new Event("input", { bubbles: true }));
+        paddy.dispatchEvent(new Event("change", { bubbles: true }));
+      } else { total.textContent = hint; total.classList.remove("on"); }
+    }
+    Array.prototype.forEach.call(inputs, function (i) { i.addEventListener("input", sum); });
+  })();
   function toggleDelivery() {
     var isDelivery = typeSelect.value === "D";
     byId("reg-address-row").hidden = !isDelivery;
