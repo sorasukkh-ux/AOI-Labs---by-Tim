@@ -407,7 +407,8 @@ def render(doc, ref, width_px=576):
             raise ValidationError("errOrderNotFound")
         c = Customer.find(order["CUST_CODE"]) or {}
         d = label_data(order["QR_ID"], "AOI-" + order["ORD_ID"], c.get("CUST_NAME", order["CUST_CODE"]),
-                       MillingOrder.pay_total(order), order["EXPCT_RECEIVE_TIME"], order["REGIST_DATE"], c)
+                       MillingOrder.pay_total(order), order["EXPCT_RECEIVE_TIME"], order["REGIST_DATE"], c,
+                       paddy=order.get("REGIST_PADDY"), sacks=order.get("REGIST_SACKS"))
         s.logo(120)
         s.text("MILLING", 26, True, "center", 0)
         s.text(d["no"], 72, True, "center", 0)
@@ -416,7 +417,11 @@ def render(doc, ref, width_px=576):
         s.rule(False)
         s.text("Customer : %s" % d["customer"], 28, True)
         s.text("Payment: %s THB" % d["pay"], 24, gap=0)
-        s.text("Receive: %s" % d["receive"], 22)
+        s.text("Receive: %s" % d["receive"], 22, gap=0 if d.get("paddy") else 4)
+        if d.get("paddy"):                                  # update 223: the paddy kg and the bags
+            s.text(d["paddy"], 26, True, gap=0 if d.get("sacks") else 4)
+            if d.get("sacks"):
+                s.text(d["sacks"], 22)
         s.qr(d["qr"], 320)
         s.text(d["qr"], 20, align="center")
         if d.get("line"):

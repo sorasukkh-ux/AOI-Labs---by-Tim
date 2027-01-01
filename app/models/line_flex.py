@@ -66,7 +66,9 @@ def queue_card(label, qr_url, base):
                 {"type": "box", "layout": "vertical", "spacing": "xs", "contents": [
                     _text("Customer : %s" % label.get("customer"), "md", "bold"),
                     _text("Payment: %s THB" % label.get("pay"), "sm"),
-                    _text("Receive: %s" % label.get("receive"), "sm")]},
+                    _text("Receive: %s" % label.get("receive"), "sm")] + (
+                    [_text(label["paddy"], "sm", "bold")] if label.get("paddy") else []) + (
+                    [_text(label["sacks"], "xs")] if label.get("sacks") else [])},
                 {"type": "box", "layout": "horizontal", "contents": [
                     {"type": "filler"}, {"type": "box", "layout": "vertical", "flex": 3, "contents": [_qr(qr_url)]}, {"type": "filler"}]},
                 _text(label.get("qr"), "sm", "bold", align="center"),

@@ -2247,3 +2247,4 @@ thead .hc-name { background: #173e80 !important; color: #fff !important; }
 .reg-sack { display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
 .reg-sack input { font-size: 18px; text-align: center; }
 #reg-sack-total.on { color: #1d4ed8; font-weight: 700; }
+.ql-paddy { font-weight: 700; }

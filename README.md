@@ -340,6 +340,10 @@ are kept in `AOITS_SYSLOG` (14 days), the checks in `AOITS_HEALTH` (7 days).
 customer's LINE when "Also send to the customer's LINE" is ticked (shown for customers linked to LINE); "Send to LINE
 only" sends without printing. The same public https address is needed as for the queue QR (update 47).
 
+## Paddy kg and bags on the queue label (update 223)
+
+- The milling queue label (screen preview, 80 mm print, LINE card) shows **Paddy: 470.00 kg · 16 bags** and the sizes (เล็ก 4 · ปกติ 10 · ใหญ่ 2). The bags are kept with the milling order (REGIST_SACKS, update 221).
+
 ## Sacks by voice / photo (update 222)
 
 - Saying (or writing) the sacks fills the sack boxes: "5 กระสอบ" = 5 normal sacks, "กระสอบใหญ่ 2 กระสอบเล็ก 3", "3 กระสอบเล็ก 4 กระสอบ", "ใหญ่ 2 กระสอบ". A count without a size is the normal sack (the size named ปกติ on Milling Maintenance). The paddy kg is worked out from the sacks; a kg that is also said wins.

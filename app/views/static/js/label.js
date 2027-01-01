@@ -24,6 +24,8 @@
     host.appendChild(el("div", "ql-line", "Customer : " + data.customer));
     host.appendChild(el("div", "ql-line", "Payment: " + data.pay + " THB"));
     host.appendChild(el("div", "ql-line small", "Receive: " + data.receive));
+    if (data.paddy) host.appendChild(el("div", "ql-line ql-paddy", data.paddy));       // update 223: kg and bags
+    if (data.sacks) host.appendChild(el("div", "ql-line small", data.sacks));
     var qr = el("div", "ql-qr");
     try { qr.innerHTML = qrSvg(data.qr); } catch (error) { qr.textContent = data.qr; }
     host.appendChild(qr);

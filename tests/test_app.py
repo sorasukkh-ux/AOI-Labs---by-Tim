@@ -8917,3 +8917,18 @@ class Update222(Base):
             self.assertEqual(voice.rules_milling(voice.normalize("ห้ากระสอบ ข้าวเปลือก 160 กิโล"))[0], {"SACK_QTY_2": 5, "REGIST_PADDY": "160"})
             self.assertEqual(voice.rules_milling(voice.normalize("ลูกค้า สมชาย 800 กิโล"))[0], {"REGIST_PADDY": "800"})
         self.assertIn('"SACK_QTY_2"', open("app/views/static/js/voice.js", encoding="utf-8").read())
+
+
+class Update223(Base):
+    """Paddy kg and bags on the queue label (screen, 80 mm print, LINE card)."""
+    def test_label(self):
+        from app.controllers.service_milling import paddy_text
+        sacks = [{"NAME": "กระสอบเล็ก", "KG": 25.0, "QTY": 4}, {"NAME": "กระสอบปกติ", "KG": 30.0, "QTY": 10}, {"NAME": "กระสอบใหญ่", "KG": 35.0, "QTY": 2}]
+        self.assertEqual(paddy_text(470, sacks), ("Paddy: 470.00 kg · 16 bags", "เล็ก 4 · ปกติ 10 · ใหญ่ 2"))
+        self.assertEqual(paddy_text(150, None), ("Paddy: 150.00 kg", None))
+        from app.models import line_flex
+        with self.app.test_request_context():
+            card = line_flex.queue_card({"no": "0001", "customer": "x", "pay": "0", "receive": "r", "qr": "q", "date": "", "time": "",
+                                         "paddy": "Paddy: 150.00 kg · 5 bags", "sacks": "ปกติ 5"}, "https://a/q.png", "https://a")
+        self.assertIn("Paddy: 150.00 kg · 5 bags", json.dumps(card, ensure_ascii=False))
+        self.assertIn("data.paddy", open("app/views/static/js/label.js", encoding="utf-8").read())

@@ -40,10 +40,24 @@ VIEWS = {"active": (flow.QUEUE, flow.IN_PROCESS, flow.HOLD), "done": (flow.FINIS
 CLOSED_LIMIT = 200                                     # the closed view shows the newest ones
 
 
-def label_data(queue_no, qr_text, customer_name, pay_total, receive, registered, customer=None):
+def paddy_text(paddy, sacks):
+    """update 223: "Paddy: 470.00 kg · 16 bags" and the sizes ("เล็ก 4 · ปกติ 10 · ใหญ่ 2") for the label."""
+    if paddy is None:
+        return None, None
+    line = "Paddy: {:,.2f} kg".format(paddy or 0)
+    sizes = None
+    if sacks:
+        line += " · %d bags" % sum(s["QTY"] for s in sacks)
+        sizes = " · ".join("%s %d" % (s["NAME"].replace("กระสอบ", "").strip() or s["NAME"], s["QTY"]) for s in sacks)
+    return line, sizes
+
+
+def label_data(queue_no, qr_text, customer_name, pay_total, receive, registered, customer=None, paddy=None, sacks=None):
     """Everything the printed queue label shows (drawn in the browser by static/js/label.js)."""
     config = current_app.config
+    paddy_line, sack_line = paddy_text(paddy, sacks)
     return {"no": queue_no, "qr": qr_text, "customer": customer_name, "pay": "%.2f" % pay_total,
+            "paddy": paddy_line, "sacks": sack_line,
             "receive": fmt_datetime(receive), "date": fmt_date(registered), "time": fmt_time(registered),
             "addrEn": config["LABEL_ADDRESS_EN"], "addrTh": config["LABEL_ADDRESS_TH"], "tel": config["LABEL_TEL"],
             "email": config["LABEL_EMAIL"], "logo": url_for("static", filename="img/logo.png"),
@@ -124,7 +138,8 @@ def new_order():
                 return jsonify({
                     "ok": True, "ord_id": order["ORD_ID"], "qr_id": order["QR_ID"], "is_delivery": order["ORDER_TYPE"] == flow.DELIVER,
                     "label": label_data(order["QR_ID"], "AOI-" + order["ORD_ID"], customer.get("CUST_NAME", order["CUST_CODE"]),
-                                        MillingOrder.pay_total(order), order["EXPCT_RECEIVE_TIME"], order["REGIST_DATE"], customer),
+                                        MillingOrder.pay_total(order), order["EXPCT_RECEIVE_TIME"], order["REGIST_DATE"], customer,
+                                        paddy=order.get("REGIST_PADDY"), sacks=order.get("REGIST_SACKS")),
                     "message": t("orderCreatedMsg", id=order["QR_ID"]) + (("\n" + t(line_sent)) if line_sent else ""),
                     "question": t("confirmGoOrderList"),
                     "list_url": url_for("service_milling.order_list") if can(STATUS) else None,
@@ -157,7 +172,8 @@ def _send_label(order, browser_origin, force=False):
     if image:                                         # update 52: the whole queue card, like the printed label
         from ..models import line_flex
         label = label_data(order["QR_ID"], "AOI-" + order["ORD_ID"], customer.get("CUST_NAME", order["CUST_CODE"]),
-                           MillingOrder.pay_total(order), order.get("EXPCT_RECEIVE_TIME"), order["REGIST_DATE"], customer)
+                           MillingOrder.pay_total(order), order.get("EXPCT_RECEIVE_TIME"), order["REGIST_DATE"], customer,
+                           paddy=order.get("REGIST_PADDY"), sacks=order.get("REGIST_SACKS"))
         flex = line_flex.queue_card(label, image, notify.public_base(browser_origin))
     doc = notify.queue(order, "label", order.get("EXPCT_RECEIVE_TIME"), image_url=image, flex=flex)
     if not doc:
@@ -226,7 +242,7 @@ def quote():
         "take": {"bran": data["take_bran"], "broken": data["take_broken"]}, "is_delivery": data["order_type"] == flow.DELIVER,
         # preview only: the real queue number is given when the order is saved
         "label": label_data(queue_no, "AOI-" + ord_id, data["customer"]["CUST_NAME"], charges["total"], result["receive"], now_utc(),
-                            data["customer"]),
+                            data["customer"], paddy=data["paddy"], sacks=MillingOrder.sack_counts(branch, request.form)),
     })
 
 
@@ -358,7 +374,8 @@ def order_detail(ord_id):
     """The order details: a pop-up on the list (?popup=1 returns just the content) or a page after registration."""
     order = _decorate([_order_or_404(ord_id)], details=True)[0]
     label = label_data(order["QR_ID"], "AOI-" + order["ORD_ID"], order["customer"].get("CUST_NAME", order["CUST_CODE"]),
-                       order["pay_total"], order["EXPCT_RECEIVE_TIME"], order["REGIST_DATE"], order["customer"])
+                       order["pay_total"], order["EXPCT_RECEIVE_TIME"], order["REGIST_DATE"], order["customer"],
+                       paddy=order.get("REGIST_PADDY"), sacks=order.get("REGIST_SACKS"))
     template = "service/_order_details.html" if request.args.get("popup") == "1" else "service/milling_detail.html"
     return render_template(template, order=order, label=label, popup=request.args.get("popup") == "1", **_context())
 
