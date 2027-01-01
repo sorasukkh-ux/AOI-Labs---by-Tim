@@ -340,6 +340,10 @@ are kept in `AOITS_SYSLOG` (14 days), the checks in `AOITS_HEALTH` (7 days).
 customer's LINE when "Also send to the customer's LINE" is ticked (shown for customers linked to LINE); "Send to LINE
 only" sends without printing. The same public https address is needed as for the queue QR (update 47).
 
+## Sacks by voice / photo (update 222)
+
+- Saying (or writing) the sacks fills the sack boxes: "5 กระสอบ" = 5 normal sacks, "กระสอบใหญ่ 2 กระสอบเล็ก 3", "3 กระสอบเล็ก 4 กระสอบ", "ใหญ่ 2 กระสอบ". A count without a size is the normal sack (the size named ปกติ on Milling Maintenance). The paddy kg is worked out from the sacks; a kg that is also said wins.
+
 ## Count paddy sacks on Milling Registration (update 221)
 
 - Milling Registration has **🛍️ นับกระสอบ**: type how many sacks of each size; AOI fills the paddy kg (e.g. 4 × 25 + 10 × 30 + 2 × 35 = 470 kg). The kg can still be typed. The counts are kept with the order and shown in its details.

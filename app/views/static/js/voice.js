@@ -202,7 +202,8 @@
   }
   // the order matters on Milling Registration: the delivery type shows the address / distance rows, the variety sets the
   // default priority, so those go first
-  var ORDER = ["ORDER_TYPE", "RICE_VARIETY", "MILL_PRIORITY", "DELIVERY_ADDRESS", "DELIVERY_DISTANCE", "REGIST_PADDY", "BRAN_ORDER",
+  var ORDER = ["ORDER_TYPE", "RICE_VARIETY", "MILL_PRIORITY", "DELIVERY_ADDRESS", "DELIVERY_DISTANCE",
+               "SACK_QTY_1", "SACK_QTY_2", "SACK_QTY_3", "SACK_QTY_4", "SACK_QTY_5", "REGIST_PADDY", "BRAN_ORDER",
                "BROKE_ORDER", "CUST_NAME", "MOBILE_NO", "LINE_ID", "ADDRESS", "DISTANCE_KM"];
   function fill(res) {
     var count = 0, note = "";

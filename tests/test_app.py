@@ -7152,7 +7152,7 @@ class Update161(Base):
                                   "ORDER_TYPE": "D", "DELIVERY_DISTANCE": "7", "MILL_PRIORITY": "U"})
         self.assertEqual((info["name"], info["mobile"]), ("นายสมชาย ใจดี", "081-234-5678"))
         fields, _ = voice.rules_milling(voice.normalize("ข้าวเหนียว 20 กระสอบ รับเอง"))
-        self.assertEqual(fields, {"RICE_VARIETY": "GL", "ORDER_TYPE": "T"})          # sacks are not kilos
+        self.assertEqual(fields, {"SACK_QTY_2": 20, "RICE_VARIETY": "GL", "ORDER_TYPE": "T"})   # sacks are not kilos (update 222: the sack box)
         fields, _ = voice.rules_milling(voice.normalize("jasmine 28 times 2 plus 5 kilos deliver"))
         self.assertEqual((fields["REGIST_PADDY"], fields["RICE_VARIETY"], fields["ORDER_TYPE"]), ("61", "HM", "D"))
         c = voice.rules_customer(voice.normalize("ชื่อ นายสมชาย ใจดี เบอร์โทร ศูนย์แปดหนึ่ง สองสามสี่ ห้าหกเจ็ดแปด ไลน์ somchai99 "
@@ -8902,3 +8902,18 @@ class Update221(Base):
             self.assertEqual(MillingOrder.sack_counts("factory1", {"SACK_QTY_1": "4", "SACK_QTY_3": "2"}),
                              [{"NAME": "กระสอบเล็ก", "KG": 25.0, "QTY": 4}, {"NAME": "กระสอบใหญ่", "KG": 35.0, "QTY": 2}])
             self.assertIsNone(MillingOrder.sack_counts("factory1", {}))
+
+
+class Update222(Base):
+    """Sacks said by voice / photo fill the sack boxes; a count without a size is the normal sack."""
+    def test_sacks_by_voice(self):
+        from app.models import voice
+        with self.app.app_context():
+            f, info = voice.rules_milling(voice.normalize("แม่ อ๋อย ข้าวเหนียว 5 กระสอบ"))
+            self.assertEqual(f, {"SACK_QTY_2": 5, "RICE_VARIETY": "GL"})
+            self.assertEqual(info["name"], "แม่ อ๋อย")
+            self.assertEqual(voice.rules_milling(voice.normalize("กระสอบใหญ่ 2 กระสอบเล็ก 3"))[0], {"SACK_QTY_3": 2, "SACK_QTY_1": 3})
+            self.assertEqual(voice.rules_milling(voice.normalize("3 กระสอบเล็ก 4 กระสอบ"))[0], {"SACK_QTY_1": 3, "SACK_QTY_2": 4})
+            self.assertEqual(voice.rules_milling(voice.normalize("ห้ากระสอบ ข้าวเปลือก 160 กิโล"))[0], {"SACK_QTY_2": 5, "REGIST_PADDY": "160"})
+            self.assertEqual(voice.rules_milling(voice.normalize("ลูกค้า สมชาย 800 กิโล"))[0], {"REGIST_PADDY": "800"})
+        self.assertIn('"SACK_QTY_2"', open("app/views/static/js/voice.js", encoding="utf-8").read())

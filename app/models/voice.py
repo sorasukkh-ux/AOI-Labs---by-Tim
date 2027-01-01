@@ -295,6 +295,64 @@ def rules_customer(text):
     return fields
 
 
+SACK_WORD = r"(?:กระสอบ|กส\.?|ลูก(?!ค้า)|sacks?|bags?)"
+SACK_SIZES = (("small", r"เล็ก|small"), ("large", r"ใหญ่|large|big"), ("normal", r"ปกติ|ธรรมดา|กลาง|normal|regular"))
+
+
+def _branch_sacks():
+    try:
+        from ..security import operating_branch
+        from .branch import Branch
+        return Branch.sacks(operating_branch())
+    except Exception:                                      # noqa: BLE001 - outside a request: the default sizes
+        from .branch import Branch
+        return [dict(r) for r in Branch.SACK_DEFAULTS]
+
+
+def _size_of(word):
+    for size, pattern in SACK_SIZES:
+        if word and re.search(pattern, word, re.I):
+            return size
+    return None
+
+
+def _sacks(text):
+    """update 222: "5 กระสอบ", "กระสอบใหญ่ 2", "3 กระสอบเล็ก" -> {"SACK_QTY_<n>": count} for the branch's sizes
+    (Milling Maintenance). A count without a size is the normal sack (the size named ปกติ, else the middle one)."""
+    sacks = _branch_sacks()
+    if not sacks:
+        _m, text = _take(r"(\d+)\s*%s" % SACK_WORD, text)
+        return {}, text
+    by_size = {}
+    for i, s in enumerate(sacks, 1):
+        size = _size_of(s["NAME"])
+        if size and size not in by_size:
+            by_size[size] = i
+    normal = by_size.get("normal") or (len(sacks) + 1) // 2
+    sizes = r"เล็ก|ใหญ่|ปกติ|ธรรมดา|กลาง|small|large|big|normal|regular"
+    counts = {}
+    patterns = (r"(\d+)\s*%s\s*(%s)?" % (SACK_WORD, sizes),          # 5 กระสอบ / 3 กระสอบเล็ก
+                r"%s\s*(%s)\s*(?:จำนวน)?\s*(\d+)" % (SACK_WORD, sizes),   # กระสอบใหญ่ 2
+                r"(%s)\s*(\d+)\s*%s" % (sizes, SACK_WORD))                 # เล็ก 3 กระสอบ
+    # "กระสอบใหญ่ 2 กระสอบเล็ก 3" vs "3 กระสอบเล็ก 4 กระสอบ": the way the first count is said decides the reading
+    first = [re.search(p_, text, re.I) for p_ in patterns]
+    order = sorted(range(3), key=lambda k: (first[k].start() if first[k] else 10 ** 6, k))
+    for n in order:
+        pattern = patterns[n]
+        while True:
+            m = re.search(pattern, text, re.I)
+            if not m:
+                break
+            qty, word = (m.group(1), m.group(2)) if n == 0 else (m.group(2), m.group(1))
+            i = by_size.get(_size_of(word)) if word else normal
+            if not i:                                          # a size this branch does not have
+                i = normal
+            if 0 < int(qty) <= 10000:
+                counts[i] = counts.get(i, 0) + int(qty)
+            text = (text[:m.start()] + " " + text[m.end():]).strip()
+    return {"SACK_QTY_%d" % i: q for i, q in counts.items()}, text
+
+
 def rules_milling(text):
     fields, info = {}, {}
     mobile, text = _phone(text)
@@ -316,7 +374,9 @@ def rules_milling(text):
         if m and _value(m.group(1)) is not None:
             fields[name] = _value(m.group(1))
     # the sack count is not the paddy weight: take it out so it is not read as kilos
-    _m, text = _take(r"(\d+)\s*(?:กระสอบ|กส\.?|sacks?)", text)
+    # update 222: it fills the sack count boxes (no size said = the normal sack)
+    sacks, text = _sacks(text)
+    fields.update(sacks)
     m, text = _take(r"(?:ข้าวเปลือก|เปลือก|น้ำหนัก|ชั่ง(?:ได้)?|paddy|weight)\s*(?:ได้)?\s*(%s)\s*%s?" % (EXPR, KG), text)
     if not m:
         m, text = _take(r"(%s)\s*%s" % (EXPR, KG), text)
